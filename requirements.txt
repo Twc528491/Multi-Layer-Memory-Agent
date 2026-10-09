@@ -1,0 +1,5 @@
+# Python 3.10+
+numpy
+matplotlib
+sentence-transformers   # B 的 Embedder、试跑中的相似度分布
+pytest                  # 可选，测试也能用 python -m unittest 运行
