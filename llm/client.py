@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -112,12 +113,14 @@ class LLMClient:
                 failures += 1
                 if e.code < 500 or failures >= config.LLM_RETRIES:
                     raise LLMError(f"{url} 返回 {e.code}：{detail}") from e
-            except (urllib.error.URLError, TimeoutError) as e:
+            except (OSError, http.client.HTTPException) as e:
+                # URLError、超时，以及 urlopen 不会包装的 RemoteDisconnected（服务端直接断开连接）等
                 failures += 1
                 if failures >= config.LLM_RETRIES:
-                    raise LLMError(f"无法连接 {url}：{e}") from e
-                if isinstance(e, TimeoutError) or "timed out" in str(e):
-                    continue                     # 超时说明请求卡住了，立刻重发
+                    raise LLMError(f"无法连接 {url}：{e!r}") from e
+                if isinstance(e, (TimeoutError, ConnectionError, http.client.HTTPException)) \
+                        or "timed out" in str(e):
+                    continue                     # 请求卡住或连接被断开，立刻重发
             time.sleep(2 ** failures)
 
     def _log(self, record: dict) -> None:

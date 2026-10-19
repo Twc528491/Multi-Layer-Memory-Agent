@@ -58,6 +58,18 @@ class TestRetries(unittest.TestCase):
             rec = json.loads((Path(d) / "log.jsonl").read_text(encoding="utf-8"))
             self.assertEqual((rec["retries"], rec["rate_limited"]), (1, 0))
 
+    def test_remote_disconnect_is_retried_immediately(self):
+        import http.client
+        out, op, sleep = self._run([http.client.RemoteDisconnected("closed"), _Resp(OK)])
+        self.assertEqual((out, op.call_count), ("hi", 2))
+        sleep.assert_not_called()
+
+    def test_repeated_disconnects_become_llm_error(self):
+        import http.client
+        out, op, _ = self._run([http.client.RemoteDisconnected("closed")] * 10)
+        self.assertIsInstance(out, LLMError)
+        self.assertEqual(op.call_count, 4)
+
     def test_client_error_not_retried(self):
         out, op, _ = self._run([_http_error(400)])
         self.assertIsInstance(out, LLMError)

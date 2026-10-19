@@ -206,6 +206,7 @@ def run_all(args, env: ALFWorldEnv, test_ids: list[str], out: Path) -> None:
 
     start = time.time()
     counts = Counter()
+    skipped = 0
     with ProcessPoolExecutor(max_workers=args.workers, initializer=_exit_with_parent,
                              initargs=(os.getpid(),)) as pool:
         pending = {}
@@ -225,14 +226,20 @@ def run_all(args, env: ALFWorldEnv, test_ids: list[str], out: Path) -> None:
             finished, _ = wait(pending, return_when=FIRST_COMPLETED)
             for fut in finished:
                 name, tid = pending.pop(fut)
+                try:
+                    result = fut.result()
+                except Exception as e:                   # 一局出意外不停掉整个实验；没记录的局 --resume 时会重跑
+                    skipped += 1
+                    print(f"  [{name}] {'经验流' if tid is None else tid} 出错，已跳过：{e!r}", flush=True)
+                    continue
                 if tid is None:                          # 经验流结束：冻结记忆，提交 own_memory 的测试
                     mem = ListMemory("alfworld")
-                    mem.entries = fut.result()
+                    mem.entries = result
                     mem.freeze(True)
                     memories[name] = mem
                     submit_tests(name)
                     continue
-                r, rec = fut.result()
+                r, rec = result
                 trackers[name].checkpoint = args.stream if name == "own_memory" else 0
                 trackers[name].log_task(r)
                 _append_jsonl(cdirs[name] / "episodes.jsonl", rec)
@@ -241,6 +248,8 @@ def run_all(args, env: ALFWorldEnv, test_ids: list[str], out: Path) -> None:
                       f"{rec['task_type']:<8} {'成功' if rec['success'] else rec['failure']} "
                       f"{rec['steps']} 步  用时 {time.time() - start:.0f}s", flush=True)
             summarize(out, args.configs)
+    if skipped:
+        print(f"有 {skipped} 项出错被跳过，用 --resume {out} 重跑这些局", flush=True)
 
 
 # ---------- 汇总 ----------
