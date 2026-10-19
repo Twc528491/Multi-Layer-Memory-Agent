@@ -74,3 +74,4 @@ USE_RULES = True
 USE_REFLECTION = True
 USE_GRAPH_HOP = True
 USE_TRIE = True
+USE_WORKING_MEMORY = False     # ALFWorld 结构化工作记忆；先作为对照组单独测试，确认有效再默认打开

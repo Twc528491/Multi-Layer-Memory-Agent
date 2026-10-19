@@ -76,6 +76,70 @@ def room_description(obs: str) -> str:
     return " ".join(text.split())
 
 
+# ---------- 结构化工作记忆：已查过 / 未查过的位置表 ----------
+
+_LOC = r"([a-z]+ \d+)"
+_ARRIVE_RE = re.compile(rf"You arrive at {_LOC}\.")
+_CONTENTS_RES = [re.compile(rf"On the {_LOC}, you see (.+?)\."),
+                 re.compile(rf"The {_LOC} is open\. In it, you see (.+?)\.")]
+_CLOSED_RE = re.compile(rf"The {_LOC} is closed\.")
+_PICK_RE = re.compile(rf"You pick up the {_LOC} from the {_LOC}\.")
+_MOVE_RE = re.compile(rf"You move the {_LOC} to the {_LOC}\.")
+_ENTITY_RE = re.compile(r"(?:an? )?([a-z]+ \d+)")
+
+
+class ExplorationTracker:
+    """从每一步的观察整理出"哪些位置查过、里面有什么、哪些还没查"，写进提示词。
+
+    提示词只带最近 ALFWORLD_HISTORY_STEPS 步历史，模型记不住更早查过哪里，常在几个位置之间来回跑；
+    这张表把整局的探索结果压缩成几行。内容来自工作栈中的每一步（动作、观察）。
+    """
+
+    def __init__(self, admissible: list[str]):
+        self.locations = [a[len("go to "):] for a in admissible if a.startswith("go to ")]
+        self.contents: dict[str, list[str]] = {}     # 查看过里面的位置 -> 物品
+        self.closed: set[str] = set()                # 到过但还关着、没看到里面
+        self.here: str | None = None
+        self.carrying: list[str] = []
+
+    def update(self, action: str, obs: str) -> None:
+        m = _ARRIVE_RE.search(obs)
+        if m:
+            self.here = m.group(1)
+        for pattern in _CONTENTS_RES:
+            for loc, items in pattern.findall(obs):
+                self.contents[loc] = [] if items.strip() == "nothing" else _ENTITY_RE.findall(items)
+                self.closed.discard(loc)
+        for loc in _CLOSED_RE.findall(obs):
+            if loc not in self.contents:
+                self.closed.add(loc)
+        m = _PICK_RE.search(obs)
+        if m:
+            obj, loc = m.groups()
+            if obj in self.contents.get(loc, []):
+                self.contents[loc].remove(obj)
+            self.carrying.append(obj)
+        m = _MOVE_RE.search(obs)
+        if m:
+            obj, loc = m.groups()
+            self.contents.setdefault(loc, []).append(obj)
+            if obj in self.carrying:
+                self.carrying.remove(obj)
+
+    def render(self) -> str:
+        checked = [f"{loc} ({', '.join(items) if items else 'empty'})"
+                   for loc, items in self.contents.items()]
+        closed = [loc for loc in self.locations if loc in self.closed]
+        unchecked = [loc for loc in self.locations if loc not in self.contents and loc not in self.closed]
+        lines = [f"Checked: {'; '.join(checked) if checked else 'nothing yet'}"]
+        if closed:
+            lines.append(f"Visited but still closed (open them to see inside): {', '.join(closed)}")
+        lines.append(f"Not visited yet: {', '.join(unchecked) if unchecked else 'none'}")
+        lines.append(f"You are at: {self.here or 'the starting point'}. "
+                     f"Carrying: {', '.join(self.carrying) if self.carrying else 'nothing'}.")
+        return "\n".join(lines)
+
+
 # ---------- 游戏后端 ----------
 
 class Game(Protocol):

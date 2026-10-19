@@ -8,7 +8,8 @@ import config
 from agent.agent import MemoryAgent
 from agent.baselines import ExpertDemoMemory, NullMemory
 from agent.list_memory import ListMemory
-from envs.alfworld_env import ALFWorldEnv, objects_seen, parse_game_dir, stratified_sample
+from envs.alfworld_env import (ALFWorldEnv, ExplorationTracker, objects_seen, parse_game_dir,
+                               stratified_sample)
 from experiments.alfworld_compare import classify_failure, summarize
 from llm import prompts
 from tests.fakes import FakeLLM
@@ -107,6 +108,44 @@ class TestEnv(unittest.TestCase):
         self.assertEqual(sample, stratified_sample(ids, 4, seed=0))
 
 
+class TestExplorationTracker(unittest.TestCase):
+    def setUp(self):
+        self.t = ExplorationTracker(["go to countertop 1", "go to fridge 1", "go to drawer 1",
+                                     "go to cabinet 1", "look"])
+
+    def test_initial(self):
+        self.assertEqual(self.t.render(), "Checked: nothing yet\n"
+                         "Not visited yet: countertop 1, fridge 1, drawer 1, cabinet 1\n"
+                         "You are at: the starting point. Carrying: nothing.")
+
+    def test_visits_open_and_carry(self):
+        t = self.t
+        t.update("go to countertop 1", "You arrive at countertop 1. On the countertop 1, you see a apple 1, and a bread 2.")
+        t.update("go to fridge 1", "You arrive at fridge 1. The fridge 1 is closed.")
+        t.update("go to drawer 1", "You arrive at drawer 1. The drawer 1 is open. In it, you see nothing.")
+        out = t.render()
+        self.assertIn("Checked: countertop 1 (apple 1, bread 2); drawer 1 (empty)", out)
+        self.assertIn("Visited but still closed (open them to see inside): fridge 1", out)
+        self.assertIn("Not visited yet: cabinet 1", out)
+        t.update("open fridge 1", "You open the fridge 1. The fridge 1 is open. In it, you see a egg 1.")
+        self.assertNotIn("still closed", t.render())
+        self.assertIn("fridge 1 (egg 1)", t.render())
+        t.update("go to countertop 1", "You arrive at countertop 1. On the countertop 1, you see a apple 1, and a bread 2.")
+        t.update("take apple 1 from countertop 1", "You pick up the apple 1 from the countertop 1.")
+        self.assertIn("countertop 1 (bread 2)", t.render())
+        self.assertIn("You are at: countertop 1. Carrying: apple 1.", t.render())
+        t.update("go to fridge 1", "You arrive at fridge 1. The fridge 1 is open. In it, you see a egg 1.")
+        t.update("move apple 1 to fridge 1", "You move the apple 1 to the fridge 1.")
+        self.assertIn("fridge 1 (egg 1, apple 1)", t.render())
+        self.assertIn("Carrying: nothing.", t.render())
+
+    def test_examine_output_and_failed_actions(self):
+        self.t.update("examine cabinet 1", "On the cabinet 1, you see a cup 1.")
+        self.t.update("take mug 1 from cabinet 1", "Nothing happens.")
+        self.assertIn("cabinet 1 (cup 1)", self.t.render())
+        self.assertIn("Carrying: nothing.", self.t.render())
+
+
 class TestActionParsing(unittest.TestCase):
     def test_parse_action(self):
         self.assertEqual(prompts.parse_action("Think: apple is on the counter.\nAction: go to countertop 1"),
@@ -164,6 +203,19 @@ class TestAlfworldLoop(unittest.TestCase):
         self.assertEqual([t for t, _ in llm.calls][:2], ["act", "act_retry"])
         self.assertEqual(llm.calls[1][1][-1]["content"], prompts.ALFWORLD_ACTION_ONLY)
         self.assertEqual(r.trajectory[0]["output"], "Action: go to countertop 1")
+
+    def test_working_memory_section_only_when_enabled(self):
+        env = make_env()
+        for flag in (False, True):
+            llm = FakeLLM([f"Action: {a}" for a in WIN])
+            MemoryAgent(env, llm, NullMemory(), consolidate_every=0, use_working_memory=flag).solve(
+                env.reset(PICK), learn=False)
+            second = llm.calls[1][1][1]["content"]
+            self.assertEqual("[Explored so far]" in second, flag)
+            if flag:
+                self.assertIn("Checked: countertop 1 (apple 1, bread 2)", second)
+                self.assertIn("Not visited yet: fridge 1", second)
+                self.assertLess(second.index("[Explored so far]"), second.index("[Current task]"))
 
     def test_test_phase_does_not_write_or_reflect(self):
         env = make_env()
@@ -236,8 +288,8 @@ class TestCompare(unittest.TestCase):
         self.assertEqual(classify_failure(PICK, self._rec(True, ["x"], ["y"])), "success")
         self.assertEqual(classify_failure(PICK, self._rec(False, ["x"] * 10, ["y"] * 10, invalid=4)),
                          "invalid_actions")
-        self.assertEqual(classify_failure(PICK, self._rec(False, ["x"] * 10, ["y"] * 10, repeats=5)),
-                         "looping")
+        self.assertEqual(classify_failure(PICK, self._rec(False, ["x"] * 10, ["y"] * 10, repeats=9)),
+                         "target_not_found")                          # 打转只是表现，按根因分类
         self.assertEqual(classify_failure(PICK, self._rec(False, ["go to a 1"], ["You see a bread 1."])),
                          "target_not_found")
         self.assertEqual(classify_failure(PICK, self._rec(False, ["go to a 1"], ["You see a apple 1."])),
@@ -251,9 +303,11 @@ class TestCompare(unittest.TestCase):
             out = Path(d)
             (out / "no_demo").mkdir()
             recs = [{"task_id": PICK, "task_type": "pick", "phase": "test", "success": True, "steps": 10,
-                     "invalid": 1, "repeats": 0, "covered": False, "error": None, "failure": "success"},
+                     "invalid": 1, "repeats": 0, "covered": False, "error": None, "failure": "success",
+                     "trajectory": [{"action": "take apple 1 from a 1", "obs": "apple 1"}] * 10},
                     {"task_id": HEAT, "task_type": "heat", "phase": "test", "success": False, "steps": 50,
-                     "invalid": 5, "repeats": 20, "covered": False, "error": None, "failure": "looping"}]
+                     "invalid": 5, "repeats": 20, "covered": False, "error": None, "failure": "looping",
+                     "trajectory": [{"action": "go to a 1", "obs": "You see a bread 1."}] * 50}]
             with (out / "no_demo" / "episodes.jsonl").open("w", encoding="utf-8") as f:
                 f.writelines(json.dumps(r) + "\n" for r in recs)
             rows = summarize(out, ["no_demo", "expert_demo"])
@@ -262,7 +316,7 @@ class TestCompare(unittest.TestCase):
             self.assertEqual((row["n"], row["success"], row["steps_all"], row["steps_success"]), (2, 0.5, 30.0, 10.0))
             self.assertAlmostEqual(row["invalid_rate"], 0.1)
             self.assertEqual(row["by_type"], {"heat": "0/1", "pick": "1/1"})
-            self.assertEqual(row["failures"], {"looping": 1})
+            self.assertEqual(row["failures"], {"target_not_found": 1})     # 旧分类按轨迹重新分类
             self.assertIn("| no_demo | 2 | 50.0% |", (out / "summary.md").read_text(encoding="utf-8"))
 
 

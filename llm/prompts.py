@@ -39,12 +39,12 @@ def format_experience(e) -> str:
 
 
 def build_messages(system: str, current: str, rules: Sequence = (), experiences: Sequence = (),
-                   hints: Sequence[str] = (), history: Sequence[str] = (),
+                   hints: Sequence[str] = (), history: Sequence[str] = (), working: str = "",
                    max_tokens: int = config.PROMPT_MAX_TOKENS,
                    max_experiences: int = config.PROMPT_MAX_EXPERIENCES,
                    experience_fmt: Callable = format_experience) -> list[dict]:
     """rules、experiences 为 MemoryEntry（只用 content、task_text、outcome、reflection 字段）；
-    history 为 ALFWorld 的历史步，按时间顺序。"""
+    history 为 ALFWorld 的历史步，按时间顺序；working 为结构化工作记忆（已查过 / 未查过的位置），不参与删减。"""
     rules = list(rules)[:config.PROMPT_MAX_RULES]
     experiences = list(experiences)[:max_experiences]
     history = list(history)[-config.ALFWORLD_HISTORY_STEPS:]
@@ -57,6 +57,8 @@ def build_messages(system: str, current: str, rules: Sequence = (), experiences:
             parts.append("[Similar past tasks]\n" + "\n\n".join(map(experience_fmt, experiences)))
         if hints:
             parts.append("[Hints]\n" + "\n".join(f"- {h}" for h in hints))
+        if working:
+            parts.append("[Explored so far]\n" + working)
         if history:
             parts.append("[Recent steps]\n" + "\n".join(history))
         parts.append("[Current task]\n" + current)

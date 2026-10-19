@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 import config
+from envs.alfworld_env import ExplorationTracker
 from envs.base import Task, TaskEnv
 from envs.gsm8k_env import extract_answer
 from llm import prompts
@@ -38,11 +39,13 @@ class TaskResult:
 
 class MemoryAgent:
     def __init__(self, env: TaskEnv, llm: LLMClient, memory, use_reflection: bool = config.USE_REFLECTION,
-                 consolidate_every: int = config.CONSOLIDATE_EVERY):
+                 consolidate_every: int = config.CONSOLIDATE_EVERY,
+                 use_working_memory: bool = config.USE_WORKING_MEMORY):
         self.env = env
         self.llm = llm
         self.memory = memory
         self.use_reflection = use_reflection
+        self.use_working_memory = use_working_memory     # ALFWorld：提示词附上已查过 / 未查过的位置表
         self.consolidate_every = consolidate_every
         self.tasks_learned = 0
         self.consolidation_reports: list = []
@@ -144,11 +147,12 @@ class MemoryAgent:
         seen: set[tuple[str, str]] = set()
         invalid = repeats = 0
         success = False
+        tracker = ExplorationTracker(admissible) if self.use_working_memory else None
         for t in range(1, config.ALFWORLD_MAX_STEPS + 1):
             messages = prompts.build_messages(
                 prompts.ALFWORLD_SYSTEM, prompts.alfworld_current(goal, room, obs, admissible),
                 rules=rules, experiences=shown, hints=retrieval.hints, history=history,
-                experience_fmt=prompts.format_trajectory)
+                working=tracker.render() if tracker else "", experience_fmt=prompts.format_trajectory)
             output = self.llm.chat(messages, max_tokens=config.ALFWORLD_ACT_MAX_TOKENS, tag="act")
             if not prompts.has_action(output):
                 output = self.llm.chat(
@@ -165,6 +169,8 @@ class MemoryAgent:
             trajectory.append(record)
             if learn:
                 self.memory.push(record)
+            if tracker:
+                tracker.update(action, step.obs)
             history.append(prompts.alfworld_history_line(action, step.obs))
             actions.append(action)
             obs, admissible = step.obs, step.admissible_actions

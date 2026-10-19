@@ -3,6 +3,7 @@
   no_demo      无记忆：只有任务和可用指令
   expert_demo  每局附同类任务的专家轨迹（ALFWorld 手写专家），"经验质量最高"时的上限
   own_memory   先在训练集上玩 --stream 局积累经验（ListMemory），再冻结记忆做测试
+  working_memory  无长期记忆，但提示词附上本局"已查过 / 未查过的位置表"（结构化工作记忆）
 
 三组用同一批测试局（valid_unseen 按 6 类均衡抽样）、同一个模型、同样的提示词格式，
 经验都只给压缩后的动作序列，所以差别只来自"示范从哪来"。
@@ -38,21 +39,24 @@ from experiments.metrics import MetricsTracker, accuracy_with_ci
 from llm.client import LLMClient, LLMError
 from memory.entry import MemoryEntry
 
-CONFIGS = ["no_demo", "expert_demo", "own_memory"]
-FAILURE_KINDS = ["invalid_actions", "looping", "target_not_found", "found_not_taken", "wrong_procedure"]
+CONFIGS = ["no_demo", "expert_demo", "own_memory", "working_memory"]
+DEFAULT_CONFIGS = ["no_demo", "expert_demo", "own_memory"]
+WORKING_MEMORY_CONFIGS = {"working_memory"}
+FAILURE_KINDS = ["invalid_actions", "target_not_found", "found_not_taken", "wrong_procedure"]
 
 
 # ---------- 失败分类（启发式，供人工抽查时先分组） ----------
 
 def classify_failure(task_id: str, rec: dict) -> str:
-    """按顺序判断：无效动作多 → 原地打转 → 没找到目标物品 → 找到没拿 → 拿了但流程没做完。"""
+    """按根因判断：无效动作多 → 没找到目标物品 → 找到没拿 → 拿了但流程没做完。
+
+    原地打转是这几类失败共同的表现（打转率单独统计），不作为一类。
+    """
     if rec["success"]:
         return "success"
     steps = max(rec["steps"], 1)
     if rec["invalid"] / steps > 0.3:
         return "invalid_actions"
-    if rec["repeats"] / steps > 0.4:
-        return "looping"
     obj = parse_game_dir(task_id)["object"]
     seen = re.compile(rf"\b{obj} \d+")
     if not any(seen.search(s["obs"]) for s in rec["trajectory"]):
@@ -142,18 +146,18 @@ def _exit_with_parent(parent_pid: int) -> None:
     threading.Thread(target=watch, daemon=True).start()
 
 
-def _worker_agent(args, cdir: Path, memory) -> tuple[MemoryAgent, ALFWorldEnv]:
+def _worker_agent(args, cdir: Path, memory, working: bool = False) -> tuple[MemoryAgent, ALFWorldEnv]:
     env = _WORKER.setdefault("env", ALFWorldEnv())
     key = ("llm", str(cdir))
     if key not in _WORKER:
         _WORKER[key] = LLMClient(args.model, args.provider,
                                  log_path=cdir / f"llm_calls_{os.getpid()}.jsonl")
-    return MemoryAgent(env, _WORKER[key], memory, consolidate_every=0), env
+    return MemoryAgent(env, _WORKER[key], memory, consolidate_every=0, use_working_memory=working), env
 
 
-def test_one(args, cdir: Path, memory, task_id: str) -> tuple[TaskResult, dict]:
+def test_one(args, cdir: Path, memory, task_id: str, working: bool = False) -> tuple[TaskResult, dict]:
     """测试阶段的一局：只读记忆，可以并行。"""
-    agent, env = _worker_agent(args, cdir, memory)
+    agent, env = _worker_agent(args, cdir, memory, working)
     return play(agent, env, task_id, learn=False)
 
 
@@ -192,8 +196,9 @@ def run_all(args, env: ALFWorldEnv, test_ids: list[str], out: Path) -> None:
     done = {name: {r["task_id"] for r in _read_jsonl(d / "episodes.jsonl") if r["phase"] == "test"}
             for name, d in cdirs.items()}
     memories = {}
-    if "no_demo" in args.configs:
-        memories["no_demo"] = NullMemory()
+    for name in ("no_demo", "working_memory"):
+        if name in args.configs:
+            memories[name] = NullMemory()
     if "expert_demo" in args.configs:
         memories["expert_demo"] = ExpertDemoMemory(expert_demos(env, args.demo_pool, args.seed + 1))
     for m in memories.values():
@@ -211,7 +216,8 @@ def run_all(args, env: ALFWorldEnv, test_ids: list[str], out: Path) -> None:
         def submit_tests(name):
             for tid in test_ids:
                 if tid not in done[name]:
-                    pending[pool.submit(test_one, args, cdirs[name], memories[name], tid)] = (name, tid)
+                    pending[pool.submit(test_one, args, cdirs[name], memories[name], tid,
+                                        name in WORKING_MEMORY_CONFIGS)] = (name, tid)
 
         for name in memories:
             submit_tests(name)
@@ -245,6 +251,9 @@ def summarize(out: Path, configs: list[str]) -> list[dict]:
         recs = [r for r in _read_jsonl(out / name / "episodes.jsonl") if r["phase"] == "test"]
         if not recs:
             continue
+        for r in recs:                  # 按当前的分类规则重新分类，旧结果也适用
+            if r["error"] is None and r.get("trajectory") is not None:
+                r["failure"] = classify_failure(r["task_id"], r)
         n, wins = len(recs), sum(r["success"] for r in recs)
         acc, ci = accuracy_with_ci(wins, n)
         total_steps = sum(r["steps"] for r in recs) or 1
@@ -294,7 +303,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--model", default=config.AGENT_MODEL)
     p.add_argument("--provider", default="ollama")
-    p.add_argument("--configs", nargs="+", choices=CONFIGS, default=CONFIGS)
+    p.add_argument("--configs", nargs="+", choices=CONFIGS, default=DEFAULT_CONFIGS)
     p.add_argument("--split", default="valid_unseen")
     p.add_argument("--test", type=int, default=30, help="测试局数，6 类均衡")
     p.add_argument("--stream", type=int, default=60, help="own_memory 的经验流局数")
