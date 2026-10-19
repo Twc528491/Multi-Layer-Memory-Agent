@@ -32,6 +32,7 @@ class LLMClient:
         self.think = think
         self.log_path = Path(log_path) if log_path else None
         self._usage = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "seconds": 0.0}
+        self._retries = {"retries": 0, "rate_limited": 0}     # 最近一次调用的重试情况，写进日志
 
     @property
     def name(self) -> str:
@@ -54,7 +55,7 @@ class LLMClient:
         self._usage["seconds"] += elapsed
         self._log({"ts": time.time(), "model": self.name, "tag": tag, "messages": messages,
                    "output": text, "prompt_tokens": pt, "completion_tokens": ct,
-                   "ms": round(elapsed * 1000)})
+                   "ms": round(elapsed * 1000), **self._retries})
         return text
 
     def usage(self) -> dict:
@@ -67,7 +68,8 @@ class LLMClient:
             "model": self.model, "messages": messages, "stream": False, "think": self.think,
             "options": {"temperature": temperature, "num_predict": max_tokens, "seed": config.SEED},
         }
-        data = self._post(f"{config.OLLAMA_URL}/api/chat", body, headers={})
+        data = self._post(f"{config.OLLAMA_URL}/api/chat", body, headers={},
+                          timeout=config.LLM_TIMEOUT_S)
         return (data["message"]["content"], data.get("prompt_eval_count", 0),
                 data.get("eval_count", 0))
 
@@ -78,30 +80,45 @@ class LLMClient:
             raise LLMError(f"未设置环境变量 {key_env}")
         body = {"model": self.model, "messages": messages, "temperature": temperature,
                 "max_tokens": max_tokens, "stream": False}
+        if self.provider == "siliconflow":
+            body["enable_thinking"] = self.think     # Qwen3 系列的混合思考模型默认会思考
         data = self._post(f"{base_url}/chat/completions", body,
                           headers={"Authorization": f"Bearer {key}"})
         usage = data.get("usage") or {}
         return (data["choices"][0]["message"]["content"] or "", usage.get("prompt_tokens", 0),
                 usage.get("completion_tokens", 0))
 
-    def _post(self, url: str, body: dict, headers: dict) -> dict:
+    def _post(self, url: str, body: dict, headers: dict,
+              timeout: float = config.LLM_API_TIMEOUT_S) -> dict:
+        """云端请求偶尔会在服务端卡住几十秒，超时短一些、立刻重发，比干等快得多。"""
         req = urllib.request.Request(
             url, data=json.dumps(body).encode("utf-8"), method="POST",
             headers={"Content-Type": "application/json", **headers})
-        for attempt in range(config.LLM_RETRIES):
+        failures = rate_limited = 0
+        while True:
+            self._retries = {"retries": failures, "rate_limited": rate_limited}
             try:
-                with urllib.request.urlopen(req, timeout=config.LLM_TIMEOUT_S) as resp:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
                     return json.loads(resp.read().decode("utf-8"))
             except urllib.error.HTTPError as e:
                 detail = e.read().decode("utf-8", errors="replace")
-                retryable = e.code == 429 or e.code >= 500
-                if not retryable or attempt == config.LLM_RETRIES - 1:
+                if e.code == 429:
+                    # 限速：多并发时常见，等久一点再试，只会变慢，不丢这一局
+                    rate_limited += 1
+                    if rate_limited > config.LLM_RATE_LIMIT_RETRIES:
+                        raise LLMError(f"{url} 持续限速（429）：{detail}") from e
+                    time.sleep(min(config.LLM_RATE_LIMIT_MAX_WAIT_S, 2 ** rate_limited))
+                    continue
+                failures += 1
+                if e.code < 500 or failures >= config.LLM_RETRIES:
                     raise LLMError(f"{url} 返回 {e.code}：{detail}") from e
             except (urllib.error.URLError, TimeoutError) as e:
-                if attempt == config.LLM_RETRIES - 1:
+                failures += 1
+                if failures >= config.LLM_RETRIES:
                     raise LLMError(f"无法连接 {url}：{e}") from e
-            time.sleep(2 ** attempt)
-        raise AssertionError("unreachable")
+                if isinstance(e, TimeoutError) or "timed out" in str(e):
+                    continue                     # 超时说明请求卡住了，立刻重发
+            time.sleep(2 ** failures)
 
     def _log(self, record: dict) -> None:
         if self.log_path is None:

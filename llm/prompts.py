@@ -5,7 +5,9 @@
 """
 from __future__ import annotations
 
-from typing import Sequence
+import difflib
+import re
+from typing import Callable, Sequence
 
 import config
 
@@ -38,11 +40,13 @@ def format_experience(e) -> str:
 
 def build_messages(system: str, current: str, rules: Sequence = (), experiences: Sequence = (),
                    hints: Sequence[str] = (), history: Sequence[str] = (),
-                   max_tokens: int = config.PROMPT_MAX_TOKENS) -> list[dict]:
+                   max_tokens: int = config.PROMPT_MAX_TOKENS,
+                   max_experiences: int = config.PROMPT_MAX_EXPERIENCES,
+                   experience_fmt: Callable = format_experience) -> list[dict]:
     """rules、experiences 为 MemoryEntry（只用 content、task_text、outcome、reflection 字段）；
     history 为 ALFWorld 的历史步，按时间顺序。"""
     rules = list(rules)[:config.PROMPT_MAX_RULES]
-    experiences = list(experiences)[:config.PROMPT_MAX_EXPERIENCES]
+    experiences = list(experiences)[:max_experiences]
     history = list(history)[-config.ALFWORLD_HISTORY_STEPS:]
 
     def render() -> str:
@@ -50,7 +54,7 @@ def build_messages(system: str, current: str, rules: Sequence = (), experiences:
         if rules:
             parts.append("[Rules learned from past tasks]\n" + format_rules(rules))
         if experiences:
-            parts.append("[Similar past tasks]\n" + "\n\n".join(map(format_experience, experiences)))
+            parts.append("[Similar past tasks]\n" + "\n\n".join(map(experience_fmt, experiences)))
         if hints:
             parts.append("[Hints]\n" + "\n".join(f"- {h}" for h in hints))
         if history:
@@ -76,3 +80,91 @@ def gsm8k_reflect_messages(question: str, wrong_solution: str) -> list[dict]:
     # 只告诉模型做错了，不给标准答案，否则"反思后做对"就失去意义
     return [{"role": "system", "content": GSM8K_REFLECT_SYSTEM},
             {"role": "user", "content": f"Problem: {question}\n\nYour solution:\n{wrong_solution}"}]
+
+
+# ---------- ALFWorld（5.2） ----------
+
+ALFWORLD_SYSTEM = (
+    "You are an agent in a text-based household environment. Complete the task by issuing "
+    "one command per turn, chosen exactly from the list of available commands. Containers such "
+    "as fridges, drawers and cabinets must be opened before you can see or take what is inside. "
+    "You may first write one short sentence starting with \"Think:\". Then write the command on the "
+    "last line in the form \"Action: <command>\"."
+)
+
+ALFWORLD_REFLECT_SYSTEM = (
+    "You did not complete the household task below. Given your actions, state in one sentence "
+    "the main reason you failed and what to do differently next time in a similar task."
+)
+
+# 输出里没有 "Action:"（多半是 Think 写太长被截断）时补问一次
+ALFWORLD_ACTION_ONLY = "Reply with only one line: \"Action: <command>\", using a command from the list."
+
+_SKIP_IN_SUMMARY = {"look", "inventory", "help"}
+
+
+def compress_actions(actions: Sequence[str]) -> str:
+    """压缩动作序列（5.2）：去掉 look、inventory，连续重复的动作合并为 "动作 (xN)"。"""
+    out: list[list] = []
+    for a in actions:
+        if a in _SKIP_IN_SUMMARY:
+            continue
+        if out and out[-1][0] == a:
+            out[-1][1] += 1
+        else:
+            out.append([a, 1])
+    return " > ".join(a if n == 1 else f"{a} (x{n})" for a, n in out)
+
+
+def format_trajectory(e) -> str:
+    """ALFWorld 的经验：成功的给动作序列，失败的给反思。"""
+    if e.outcome > 0:
+        return f"Task: {e.task_text}\nActions that worked: {e.content}"
+    return f"Task: {e.task_text}\nMistake to avoid: {e.reflection or 'the previous attempt failed.'}"
+
+
+def alfworld_current(goal: str, room: str, obs: str, admissible: Sequence[str]) -> str:
+    commands = "\n".join(f"- {c}" for c in admissible)
+    return (f"Your task is to: {goal}\n{room}\n\nCurrent observation: {obs}\n\n"
+            f"Available commands:\n{commands}")
+
+
+def alfworld_history_line(action: str, obs: str) -> str:
+    return f"> {action}\n{obs}"
+
+
+_ACTION_RE = re.compile(r"^\s*(?:action\s*:)\s*(.+)$", re.IGNORECASE | re.MULTILINE)
+
+
+def has_action(output: str) -> bool:
+    return bool(_ACTION_RE.search(output))
+
+
+def parse_action(output: str) -> str:
+    """取最后一个 "Action:" 后的内容；没有时取最后一个非 Think 的非空行。"""
+    m = _ACTION_RE.findall(output)
+    if m:
+        text = m[-1]
+    else:
+        lines = [l for l in output.strip().splitlines()
+                 if l.strip() and not l.strip().lower().startswith("think")]
+        text = lines[-1] if lines else ""
+    return text.strip().strip("`\"'").lstrip("> ").rstrip(".").strip()
+
+
+def match_action(text: str, admissible: Sequence[str]) -> tuple[str, bool]:
+    """返回 (要执行的指令, 是否有效)。不在列表里时按最相近的指令执行，记为一次无效动作（5.2）。"""
+    norm = " ".join(text.lower().split())
+    for a in admissible:
+        if a.lower() == norm:
+            return a, True
+    if not admissible:
+        return norm, False
+    best = difflib.get_close_matches(norm, list(admissible), n=1, cutoff=0.0)
+    return (best[0] if best else admissible[0]), False
+
+
+def alfworld_reflect_messages(goal: str, actions: Sequence[str], last_obs: str) -> list[dict]:
+    return [{"role": "system", "content": ALFWORLD_REFLECT_SYSTEM},
+            {"role": "user", "content": f"Task: {goal}\nYour actions: {compress_actions(actions)}\n"
+                                        f"Last observation: {last_obs}"}]

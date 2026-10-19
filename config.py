@@ -18,8 +18,11 @@ API_PROVIDERS = {
 }
 TEMPERATURE = 0
 MAX_TOKENS = 512
-LLM_TIMEOUT_S = 300
-LLM_RETRIES = 3
+LLM_TIMEOUT_S = 300                # 本地 Ollama：第一次加载模型可能很慢
+LLM_API_TIMEOUT_S = 30             # 云端接口：正常几秒返回，超时就重发
+LLM_RETRIES = 4
+LLM_RATE_LIMIT_RETRIES = 8      # 429 单独计数，等待 2、4、8…秒，最长 LLM_RATE_LIMIT_MAX_WAIT_S
+LLM_RATE_LIMIT_MAX_WAIT_S = 30
 EMBED_MODEL = "BAAI/bge-small-en-v1.5"
 EMBED_DIM = 384
 
@@ -56,6 +59,8 @@ PROMPT_MAX_EXPERIENCES = 3
 PROMPT_MAX_TOKENS = 4000
 ALFWORLD_HISTORY_STEPS = 15
 ALFWORLD_MAX_TRAJECTORIES = 2
+ALFWORLD_RETRIEVE_K = 6         # 多取几条，从中挑出成功轨迹和失败反思
+ALFWORLD_ACT_MAX_TOKENS = 192   # 每一步的输出：一句 Think 加一行 Action；太小会在写出 Action 前被截断
 
 # ---------- 数据规模与评测（2.1、2.2、8.2） ----------
 GSM8K_STREAM_SIZE = 1000

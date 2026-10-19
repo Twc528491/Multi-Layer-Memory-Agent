@@ -12,7 +12,8 @@ from dataclasses import asdict
 from pathlib import Path
 
 TASK_FIELDS = ["task_id", "env", "phase", "config", "model", "checkpoint", "success", "outcome",
-               "attempts", "steps", "tokens", "ms", "memory_size", "retrieved_ids", "parsed_strict"]
+               "attempts", "steps", "invalid", "repeats", "tokens", "ms", "memory_size", "retrieved_ids",
+               "parsed_strict"]
 CONSOLIDATION_FIELDS = ["iteration", "before", "merged", "new_rules", "rejected_rules", "pruned", "after"]
 
 

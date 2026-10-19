@@ -31,6 +31,9 @@ class TaskResult:
     retrieved_ids: list[int] = field(default_factory=list)
     answer: float | None = None
     parsed_strict: bool = False
+    invalid: int = 0            # ALFWorld：不在可用指令列表里的输出次数
+    repeats: int = 0            # ALFWorld：(动作, 观察) 与之前某一步完全相同的步数，即原地打转
+    trajectory: list = field(default_factory=list)   # ALFWorld 每一步的记录，不写进 tasks.csv
 
 
 class MemoryAgent:
@@ -47,15 +50,20 @@ class MemoryAgent:
     # ---------- 对外接口 ----------
 
     def solve(self, task: Task, learn: bool = True) -> TaskResult:
-        if self.env.name != "gsm8k":
-            raise NotImplementedError("ALFWorld 闭环第 5 周实现")
+        if self.env.name not in ("gsm8k", "alfworld"):
+            raise NotImplementedError(f"未支持的环境：{self.env.name}")
         tokens_before = self._tokens()
         start = time.perf_counter()
 
         if learn:
             self.memory.begin_task(task)
-        retrieval = self.memory.retrieve(task)
-        result = self._solve_gsm8k(task, retrieval, learn)
+        if self.env.name == "gsm8k":
+            retrieval = self.memory.retrieve(task)
+            result = self._solve_gsm8k(task, retrieval, learn)
+            used_ids = retrieval.ids
+        else:
+            retrieval = self.memory.retrieve(task, k=config.ALFWORLD_RETRIEVE_K)
+            result, used_ids = self._solve_alfworld(task, retrieval, learn)
 
         if learn:
             self.tasks_learned += 1
@@ -69,7 +77,7 @@ class MemoryAgent:
         result.ms = round((time.perf_counter() - start) * 1000)
         size = self.memory.size()
         result.memory_size = size.get("experiences", 0) + size.get("rules", 0)
-        result.retrieved_ids = retrieval.ids
+        result.retrieved_ids = used_ids
         return result
 
     def validate_rule(self, rule_text: str, sources: list) -> bool:
@@ -77,6 +85,8 @@ class MemoryAgent:
 
         只做单次尝试、不调用 begin_task / end_task，所以不写入记忆、不更新 relevance。
         """
+        if self.env.name != "gsm8k":
+            raise NotImplementedError("ALFWorld 的规则验证在接入完整记忆系统时实现")
         rule = SimpleNamespace(content=rule_text)
         with_rule = without_rule = 0
         task_ids = [s.task_id for s in sources if s.task_id][:config.VALIDATE_MAX_TASKS]
@@ -116,6 +126,70 @@ class MemoryAgent:
                           phase="experience" if learn else "test", success=ok, outcome=outcome,
                           attempts=attempt, steps=0, tokens=0, ms=0, memory_size=0,
                           answer=answer, parsed_strict=strict)
+
+    # ---------- ALFWorld（5.2） ----------
+
+    def _solve_alfworld(self, task: Task, retrieval, learn: bool) -> tuple[TaskResult, list[int]]:
+        # 同类的成功轨迹至多 ALFWORLD_MAX_TRAJECTORIES 条，再加至多 1 条失败经验的反思
+        experiences = [e for e in retrieval.experiences if e.task_id != task.task_id]
+        shown = ([e for e in experiences if e.outcome > 0][:config.ALFWORLD_MAX_TRAJECTORIES]
+                 + [e for e in experiences if e.outcome <= 0 and e.reflection][:1])
+        rules = list(retrieval.rules)[:config.PROMPT_MAX_RULES]
+
+        goal, room = task.text, task.meta["obs"]
+        obs, admissible = room, task.meta["admissible"]
+        history: list[str] = []
+        actions: list[str] = []
+        trajectory: list[dict] = []
+        seen: set[tuple[str, str]] = set()
+        invalid = repeats = 0
+        success = False
+        for t in range(1, config.ALFWORLD_MAX_STEPS + 1):
+            messages = prompts.build_messages(
+                prompts.ALFWORLD_SYSTEM, prompts.alfworld_current(goal, room, obs, admissible),
+                rules=rules, experiences=shown, hints=retrieval.hints, history=history,
+                experience_fmt=prompts.format_trajectory)
+            output = self.llm.chat(messages, max_tokens=config.ALFWORLD_ACT_MAX_TOKENS, tag="act")
+            if not prompts.has_action(output):
+                output = self.llm.chat(
+                    messages + [{"role": "assistant", "content": output},
+                                {"role": "user", "content": prompts.ALFWORLD_ACTION_ONLY}],
+                    max_tokens=32, tag="act_retry")
+            action, valid = prompts.match_action(prompts.parse_action(output), admissible)
+            step = self.env.step(action)
+
+            invalid += not valid
+            repeats += (action, step.obs) in seen
+            seen.add((action, step.obs))
+            record = {"t": t, "output": output, "action": action, "valid": valid, "obs": step.obs}
+            trajectory.append(record)
+            if learn:
+                self.memory.push(record)
+            history.append(prompts.alfworld_history_line(action, step.obs))
+            actions.append(action)
+            obs, admissible = step.obs, step.admissible_actions
+            if step.done:
+                success = step.success
+                break
+
+        steps = len(actions)
+        outcome = 1 - 0.5 * steps / config.ALFWORLD_MAX_STEPS if success else -1.0
+        if learn:
+            reflection = None
+            if not success and self.use_reflection:
+                reflection = self.llm.chat(prompts.alfworld_reflect_messages(goal, actions, obs),
+                                           max_tokens=128, tag="reflect")
+            self.memory.end_task(outcome, content=prompts.compress_actions(actions),
+                                 reflection=reflection)
+            for a, b, name in self.env.relations():
+                self.memory.add_relation(a, b, name)
+        result = TaskResult(task_id=task.task_id, env=self.env.name,
+                            phase="experience" if learn else "test", success=success,
+                            outcome=outcome, attempts=1, steps=steps, tokens=0, ms=0,
+                            memory_size=0, invalid=invalid, repeats=repeats, trajectory=trajectory)
+        return result, [e.entry_id for e in shown + rules]
+
+    # ---------- 共用 ----------
 
     def _attempt(self, task: Task, retrieval, extra_rules: list, retry_note: str = "") -> tuple[str, bool]:
         # 去掉同一道题自己的经验：规则验证时重做的正是记忆里已有的题

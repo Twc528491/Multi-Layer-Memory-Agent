@@ -1,6 +1,7 @@
 """ListMemory：A、B 完成之前代替 MemorySystem 的简单列表记忆（第 7 节）。负责：C
 
-只实现 Agent 用到的接口：经验存成列表，检索时优先取同类型的经验，再按新近程度补足。
+只实现 Agent 用到的接口：经验存成列表，检索时优先取同类型的经验（细 key，再粗 key），
+再按新近程度补足。
 不做巩固、不建图、不更新 relevance。传入 embed 函数时改为按余弦相似度检索。
 """
 from __future__ import annotations
@@ -52,9 +53,11 @@ class ListMemory:
             sims = np.asarray([e.embedding for e in self.entries]) @ q
             order = np.argsort(-sims)[:k]
             return Retrieval(experiences=[self.entries[i] for i in order])
-        same = [e for e in reversed(self.entries) if e.task_type == task.task_type]
-        other = [e for e in reversed(self.entries) if e.task_type != task.task_type]
-        return Retrieval(experiences=(same + other)[:k])
+        # 细 key 优先，再退回 "|" 前的粗 key（4.3），最后按新近程度补足
+        coarse = task.task_type.split("|")[0]
+        rank = lambda e: 0 if e.task_type == task.task_type else 1 if e.task_type.split("|")[0] == coarse else 2
+        ordered = sorted(reversed(self.entries), key=rank)     # sorted 是稳定排序，同一档内新的在前
+        return Retrieval(experiences=ordered[:k])
 
     def add_relation(self, a, b, name) -> None:
         pass

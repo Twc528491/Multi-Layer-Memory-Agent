@@ -1,6 +1,6 @@
-"""对照组（8.1）：无记忆、固定例题。负责：C
+"""对照组（8.1）：无记忆、固定例题、专家示范。负责：C
 
-两者都实现 Agent 用到的记忆接口，但什么都不记住，直接交给 MemoryAgent 使用。
+都实现 Agent 用到的记忆接口，但什么都不记住，直接交给 MemoryAgent 使用。
 """
 from __future__ import annotations
 
@@ -48,3 +48,32 @@ class FixedExamplesMemory(NullMemory):
     def retrieve(self, task, k=config.RETRIEVE_K) -> Retrieval:
         # 例题的 entry_id 为负数，在 retrieved_ids 中与真正的记忆条目区分开
         return Retrieval(experiences=list(self._examples))
+
+
+class ExpertDemoMemory(NullMemory):
+    """专家示范（ALFWorld 诊断用）：每局给同类任务的专家轨迹，格式与自己积累的成功经验相同。
+
+    专家轨迹来自 ALFWorld 自带的手写专家，是"经验质量最高"时的上限：如果连它都帮不上忙，
+    说明小模型用不上整条轨迹，问题不在检索和记忆质量上。
+    demos 为 ALFWorldEnv.expert_trajectory 的结果列表。
+    """
+
+    def __init__(self, demos: list[dict], n: int = config.ALFWORLD_MAX_TRAJECTORIES):
+        from envs.alfworld_env import parse_game_dir
+        from llm.prompts import compress_actions
+
+        self.n = n
+        self._demos = []
+        for i, d in enumerate(x for x in demos if x["success"]):
+            info = parse_game_dir(d["task_id"])
+            self._demos.append(MemoryEntry(
+                entry_id=-i - 1, kind="experience", env="alfworld", task_id=d["task_id"],
+                task_text=d["goal"], task_type=f"{info['type']}|{info['object']}", embedding=[],
+                content=compress_actions(d["actions"]), outcome=1.0))
+
+    def retrieve(self, task, k=config.RETRIEVE_K) -> Retrieval:
+        # 同一细 key（如 heat|apple）的示范优先，不够再取同一粗 key；示范池顺序固定，结果可复现
+        coarse = task.task_type.split("|")[0]
+        fine = [e for e in self._demos if e.task_type == task.task_type]
+        same = [e for e in self._demos if e.task_type.split("|")[0] == coarse and e not in fine]
+        return Retrieval(experiences=(fine + same)[:self.n])
