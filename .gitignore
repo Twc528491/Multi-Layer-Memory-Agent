@@ -1,0 +1,55 @@
+# ---- Build output ----
+build/
+out/
+bin/
+obj/
+dist/
+target/
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.exe
+*.dll
+*.class
+*.jar
+*.pyc
+
+# ---- CMake ----
+CMakeCache.txt
+CMakeFiles/
+cmake-build-*/
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# ---- Node (if any tooling is added) ----
+node_modules/
+npm-debug.log*
+pnpm-lock.yaml.tmp
+
+# ---- IDE / editor ----
+.vscode/
+.idea/
+*.code-workspace
+*.iml
+*.swp
+*~
+
+# ---- OS ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- Secrets / local config ----
+.env
+.env.local
+*.local
