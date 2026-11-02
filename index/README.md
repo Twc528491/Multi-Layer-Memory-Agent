@@ -2,6 +2,8 @@
 
 这两个模块由梁峻铭负责，接口沿用项目架构文档。项目兼容 Python 3.10+，三人协作建议使用 Python 3.12。
 
+2026-11-02 对接更新：已确认使用硅基流动 `Qwen/Qwen3-Embedding-8B`（4096 维），在线 Embedder 已实现。KNN 不固定维度，无需为旧文档保留 384 维限制。合并与规则验证的已确认策略见[对接注意事项](../对接注意事项：Python、Embedding与规则验证.md)。本文检索示例仍使用三维假向量，方便手工检查结果。
+
 ## 安装与测试
 
 在仓库根目录运行（已经有 `.venv` 就跳过创建）：
@@ -75,3 +77,36 @@ for word in entries[0].keywords:
 - 增删后的第一次 KNN 查询额外重建缓存：O(nd + n log n)。向量及矩阵空间 O(nd)。
 
 后续接入 Embedder 后，把示例中的手写向量换成模型生成的向量即可。
+
+## 在线 Embedder 与密钥
+
+密钥由运行者在自己的终端设置，无需发到聊天中。以下适用于 macOS zsh，输入不会显示：
+
+```zsh
+read -rs 'SILICONFLOW_API_KEY?请输入硅基流动 API Key：'
+export SILICONFLOW_API_KEY
+```
+
+在同一个终端启动 Python 后：
+
+```python
+from index.embedder import Embedder
+
+embedder = Embedder()  # 默认 8B、4096 维，调用此构造函数不会发请求
+vectors = embedder.embed(["A math question", "Another math question"])
+print(len(vectors), len(vectors[0]))  # 2 4096
+print(embedder.usage())              # 请求次数、token 数、耗时等，不含密钥
+```
+
+该示例会真实请求 API；单元测试则完全模拟响应。当前尚未完成真实 API 请求验证。
+环境变量只对当前终端及其后续子进程有效，不自动读取 `.env`。
+
+对接 A 时，统一由 MemorySystem 创建和调用 Embedder：
+
+```python
+embedder = Embedder(model_name=cfg.EMBED_MODEL, dimensions=cfg.EMBED_DIM)
+# 任务缓存由 A 管理，缓存键至少为：
+key = (embedder.cache_key, task.text)
+```
+
+Embedder 保持输入顺序、校验响应并归一化，不保存任务缓存。分批中任何一个请求失败，整个 `embed()` 抛出 `EmbeddingError`，不会返回不完整的结果；成功批次的调用用量仍保留在统计中。当前不自动重试，请调用方显式处理异常。
