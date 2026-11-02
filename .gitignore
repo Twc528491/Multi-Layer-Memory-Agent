@@ -6,3 +6,9 @@
 .Spotlight-V100/
 .Trashes/
 __MACOSX/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
