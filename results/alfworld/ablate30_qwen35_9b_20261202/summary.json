@@ -1,0 +1,131 @@
+[
+  {
+    "config": "no_demo",
+    "n": 30,
+    "success": 0.5333,
+    "ci95": 0.1785,
+    "steps_all": 34.0,
+    "steps_success": 20.1,
+    "invalid_rate": 0.104,
+    "repeat_rate": 0.47,
+    "covered": 0.0,
+    "errors": 0,
+    "by_type": {
+      "clean": "2/5",
+      "cool": "1/5",
+      "heat": "0/5",
+      "look": "4/5",
+      "pick": "5/5",
+      "pick_two": "4/5"
+    },
+    "failures": {
+      "wrong_procedure": 9,
+      "found_not_taken": 2,
+      "invalid_actions": 1,
+      "target_not_found": 2
+    },
+    "stream_success": null
+  },
+  {
+    "config": "own_memory",
+    "n": 30,
+    "success": 0.6667,
+    "ci95": 0.1687,
+    "steps_all": 32.4,
+    "steps_success": 23.6,
+    "invalid_rate": 0.087,
+    "repeat_rate": 0.404,
+    "covered": 0.833,
+    "errors": 0,
+    "by_type": {
+      "clean": "4/5",
+      "cool": "3/5",
+      "heat": "2/5",
+      "look": "4/5",
+      "pick": "4/5",
+      "pick_two": "3/5"
+    },
+    "failures": {
+      "wrong_procedure": 6,
+      "target_not_found": 3,
+      "invalid_actions": 1
+    },
+    "stream_success": null
+  },
+  {
+    "config": "full_no_graph",
+    "n": 30,
+    "success": 0.7667,
+    "ci95": 0.1514,
+    "steps_all": 25.9,
+    "steps_success": 18.5,
+    "invalid_rate": 0.107,
+    "repeat_rate": 0.367,
+    "covered": 1.0,
+    "errors": 0,
+    "by_type": {
+      "clean": "4/5",
+      "cool": "4/5",
+      "heat": "5/5",
+      "look": "4/5",
+      "pick": "5/5",
+      "pick_two": "1/5"
+    },
+    "failures": {
+      "wrong_procedure": 6,
+      "target_not_found": 1
+    },
+    "stream_success": null
+  },
+  {
+    "config": "full_no_trie",
+    "n": 30,
+    "success": 0.8333,
+    "ci95": 0.1334,
+    "steps_all": 23.0,
+    "steps_success": 17.6,
+    "invalid_rate": 0.129,
+    "repeat_rate": 0.375,
+    "covered": 1.0,
+    "errors": 0,
+    "by_type": {
+      "clean": "4/5",
+      "cool": "5/5",
+      "heat": "5/5",
+      "look": "5/5",
+      "pick": "4/5",
+      "pick_two": "2/5"
+    },
+    "failures": {
+      "wrong_procedure": 4,
+      "target_not_found": 1
+    },
+    "stream_success": null
+  },
+  {
+    "config": "full_memory",
+    "n": 30,
+    "success": 0.7667,
+    "ci95": 0.1514,
+    "steps_all": 22.2,
+    "steps_success": 13.8,
+    "invalid_rate": 0.111,
+    "repeat_rate": 0.417,
+    "covered": 1.0,
+    "errors": 0,
+    "by_type": {
+      "clean": "3/5",
+      "cool": "5/5",
+      "heat": "5/5",
+      "look": "5/5",
+      "pick": "4/5",
+      "pick_two": "1/5"
+    },
+    "failures": {
+      "wrong_procedure": 5,
+      "invalid_actions": 1,
+      "target_not_found": 1
+    },
+    "stream_success": null
+  }
+]

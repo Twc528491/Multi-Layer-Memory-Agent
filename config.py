@@ -19,12 +19,14 @@ API_PROVIDERS = {
 TEMPERATURE = 0
 MAX_TOKENS = 512
 LLM_TIMEOUT_S = 300                # 本地 Ollama：第一次加载模型可能很慢
-LLM_API_TIMEOUT_S = 30             # 云端接口：正常几秒返回，超时就重发
+LLM_API_TIMEOUT_S = 60             # 云端接口：正常几秒返回，超时就重发
 LLM_RETRIES = 4
 LLM_RATE_LIMIT_RETRIES = 8      # 429 单独计数，等待 2、4、8…秒，最长 LLM_RATE_LIMIT_MAX_WAIT_S
 LLM_RATE_LIMIT_MAX_WAIT_S = 30
-EMBED_MODEL = "BAAI/bge-small-en-v1.5"
-EMBED_DIM = 384
+LLM_NETWORK_RETRIES = 12         # 连接断开 / SSL EOF 单独计数，等待 2、4、8…秒，最长 LLM_NETWORK_MAX_WAIT_S，合计约 4 分钟
+LLM_NETWORK_MAX_WAIT_S = 30
+EMBED_MODEL = "Qwen/Qwen3-Embedding-8B"
+EMBED_DIM = 4096
 
 # ---------- 工作栈（4.2） ----------
 GSM8K_MAX_ATTEMPTS = 3
@@ -51,6 +53,8 @@ PRUNE_KEEP_RATIO = 0.8
 MEMORY_CAPACITY = 3000
 RULE_MIN_RELEVANCE = 0.3
 IMPORTANCE_OUTCOME_BIAS = 0.2
+PRUNE_MIN_EXPERIENCES = 30
+FAILURE_OUTCOME_WEIGHT = 0.3
 
 # ---------- 检索与提示词（5.3） ----------
 RETRIEVE_K = 3                 # 由 P1 确定
@@ -61,6 +65,7 @@ ALFWORLD_HISTORY_STEPS = 15
 ALFWORLD_MAX_TRAJECTORIES = 2
 ALFWORLD_RETRIEVE_K = 6         # 多取几条，从中挑出成功轨迹和失败反思
 ALFWORLD_ACT_MAX_TOKENS = 192   # 每一步的输出：一句 Think 加一行 Action；太小会在写出 Action 前被截断
+ALFWORLD_MIN_DEMO_OUTCOME = 0.70   # 优先只展示 <=30 步的高效成功轨迹；无高效轨迹时才退回 1 条慢速成功轨迹
 
 # ---------- 数据规模与评测（2.1、2.2、8.2） ----------
 GSM8K_STREAM_SIZE = 1000
@@ -74,4 +79,10 @@ USE_RULES = True
 USE_REFLECTION = True
 USE_GRAPH_HOP = True
 USE_TRIE = True
-USE_WORKING_MEMORY = False     # ALFWorld 结构化工作记忆；先作为对照组单独测试，确认有效再默认打开
+WORKING_MEMORY = ""            # ALFWorld 工作记忆："" 不用，"alfworld" 位置表，"generic" 通用版；确认后再定默认值
+
+# ---------- LSH 向量索引开关（Extra 1） ----------
+USE_LSH = False                # 默认关闭以保持向后兼容；开启后用 CosineLSH 替代暴力 CosineKNN
+LSH_NUM_TABLES = 16            # 哈希表数量 L
+LSH_HASH_BITS = 10             # 每张表超平面位数 b（每表 2^b = 1024 桶）
+LSH_MULTI_PROBE = True         # 开启最小间隔 1-bit multi-probe 提升召回率

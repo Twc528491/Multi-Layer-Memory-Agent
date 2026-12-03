@@ -14,7 +14,7 @@ class MemoryEntry:
     task_id: str | None             # 规则条目为 None
     task_text: str                  # context
     task_type: str                  # 哈希表 key
-    embedding: list[float]          # 384 维，已归一化
+    embedding: list[float]          # config.EMBED_DIM 维，已归一化
     content: str                    # action：解题过程、动作轨迹或规则文本
     outcome: float                  # −1 ~ +1
     reflection: str | None = None

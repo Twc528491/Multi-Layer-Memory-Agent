@@ -33,7 +33,7 @@ class LLMClient:
         self.think = think
         self.log_path = Path(log_path) if log_path else None
         self._usage = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "seconds": 0.0}
-        self._retries = {"retries": 0, "rate_limited": 0}     # 最近一次调用的重试情况，写进日志
+        self._retries = {"retries": 0, "rate_limited": 0, "network": 0}     # 最近一次调用的重试情况，写进日志
 
     @property
     def name(self) -> str:
@@ -90,14 +90,16 @@ class LLMClient:
                 usage.get("completion_tokens", 0))
 
     def _post(self, url: str, body: dict, headers: dict,
-              timeout: float = config.LLM_API_TIMEOUT_S) -> dict:
+              timeout: float | None = None) -> dict:
         """云端请求偶尔会在服务端卡住几十秒，超时短一些、立刻重发，比干等快得多。"""
+        if timeout is None:
+            timeout = config.LLM_API_TIMEOUT_S
         req = urllib.request.Request(
             url, data=json.dumps(body).encode("utf-8"), method="POST",
             headers={"Content-Type": "application/json", **headers})
-        failures = rate_limited = 0
+        failures = rate_limited = network = 0
         while True:
-            self._retries = {"retries": failures, "rate_limited": rate_limited}
+            self._retries = {"retries": failures, "rate_limited": rate_limited, "network": network}
             try:
                 with urllib.request.urlopen(req, timeout=timeout) as resp:
                     return json.loads(resp.read().decode("utf-8"))
@@ -114,13 +116,20 @@ class LLMClient:
                 if e.code < 500 or failures >= config.LLM_RETRIES:
                     raise LLMError(f"{url} 返回 {e.code}：{detail}") from e
             except (OSError, http.client.HTTPException) as e:
-                # URLError、超时，以及 urlopen 不会包装的 RemoteDisconnected（服务端直接断开连接）等
-                failures += 1
-                if failures >= config.LLM_RETRIES:
+                if isinstance(e, TimeoutError) or "timed out" in str(e):
+                    # 请求在服务端卡住：立刻重发
+                    failures += 1
+                    if failures >= config.LLM_RETRIES:
+                        raise LLMError(f"无法连接 {url}：{e!r}") from e
+                    continue
+                # 连接被断开、SSL EOF 等（包括 urlopen 不会包装的 RemoteDisconnected）：偶尔一次立刻重发；
+                # 连续出现多半是网络中断，单独计数、逐步等到 LLM_NETWORK_MAX_WAIT_S，撑过几分钟的断网
+                network += 1
+                if network > config.LLM_NETWORK_RETRIES:
                     raise LLMError(f"无法连接 {url}：{e!r}") from e
-                if isinstance(e, (TimeoutError, ConnectionError, http.client.HTTPException)) \
-                        or "timed out" in str(e):
-                    continue                     # 请求卡住或连接被断开，立刻重发
+                if network > 1:
+                    time.sleep(min(config.LLM_NETWORK_MAX_WAIT_S, 2 ** (network - 1)))
+                continue
             time.sleep(2 ** failures)
 
     def _log(self, record: dict) -> None:

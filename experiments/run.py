@@ -39,7 +39,8 @@ def build_memory(name: str, env: GSM8KEnv, llm: LLMClient, stream: list[str]):
     if name == "full":
         from index.embedder import Embedder
         from memory.system import MemorySystem
-        return MemorySystem(Embedder(), summarizer=llm)
+        return MemorySystem(Embedder(config.EMBED_MODEL, dimensions=config.EMBED_DIM),
+                            summarizer=llm, env_name=env.name)
     raise ValueError(f"未知配置：{name}")
 
 

@@ -7,18 +7,20 @@
 | 目录 | 负责 | 状态 |
 | --- | --- | --- |
 | `config.py` | 三人共用 | 已写入文档中的全部初始值 |
-| `memory/` | A | `entry.py` 已定稿；其余为接口桩 |
-| `index/` | B | 接口桩 |
-| `envs/`、`llm/`、`agent/`、`experiments/` | C | GSM8K 部分可运行；ALFWorld 环境、闭环和三组对比可运行 |
+| `memory/` | A | 工作栈、哈希表、图、MemorySystem 已接入；支持冻结与快照 |
+| `index/` | B | 在线 Embedder、KNN、Trie、Consolidator 已接入 |
+| `envs/`、`llm/`、`agent/`、`experiments/` | C | ALFWorld 闭环、规则验证、完整记忆对比与恢复入口已接入 |
 
-`agent/list_memory.py` 是 A、B 完成前代替 `MemorySystem` 的简单列表记忆。
+`agent/list_memory.py` 保留为简单列表记忆对照。当前主线为 ALFWorld；GSM8K 历史代码仍保留。
+
+本地 A/B/C 接入情况、验证范围和新命令见 [ABC 集成说明](docs/ABC集成说明.md)。
 
 ## 常用命令
 
 ```bash
 pip install -r requirements.txt
 python -m envs.gsm8k_env download              # 下载 GSM8K 到 data/gsm8k/
-python -m unittest discover -s tests -t .      # 运行测试（不需要数据集和 Ollama）
+python -m pytest -q                          # 同时运行 pytest 与 unittest 测试（不请求 API）
 python -m experiments.trial models --models qwen3.5:2b qwen3.5:4b   # 第 1 周试跑
 python -m experiments.run --config no_memory --model qwen3.5:4b     # 实验
 ```

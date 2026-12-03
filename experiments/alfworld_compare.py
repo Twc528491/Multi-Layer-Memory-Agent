@@ -3,7 +3,8 @@
   no_demo      无记忆：只有任务和可用指令
   expert_demo  每局附同类任务的专家轨迹（ALFWorld 手写专家），"经验质量最高"时的上限
   own_memory   先在训练集上玩 --stream 局积累经验（ListMemory），再冻结记忆做测试
-  working_memory  无长期记忆，但提示词附上本局"已查过 / 未查过的位置表"（结构化工作记忆）
+  working_memory  无长期记忆，但提示词附上本局"已查过 / 未查过的位置表"（解析 ALFWorld 观察）
+  generic_working_memory  无长期记忆，提示词附上通用工作记忆：动作 -> 最近一次观察，以及还没试过的动作
 
 三组用同一批测试局（valid_unseen 按 6 类均衡抽样）、同一个模型、同样的提示词格式，
 经验都只给压缩后的动作序列，所以差别只来自"示范从哪来"。
@@ -11,7 +12,7 @@
 例：
   python -m experiments.alfworld_compare --model Qwen/Qwen3.5-4B --provider siliconflow --workers 6
   python -m experiments.alfworld_compare --model qwen3.5:4b --test 12 --stream 12 --configs no_demo
-  python -m experiments.alfworld_compare --resume results/alfworld/<目录>
+  python -m experiments.alfworld_compare --resume results/alfworld/<目录>     # 没跑完的局和接口出错的局都会重跑
 
 每组的结果在 <out>/<config>/：tasks.csv、episodes.jsonl（每局完整轨迹和失败分类）、
 llm_calls_<进程号>.jsonl；own_memory 另有 memory.jsonl。全部跑完后写 summary.md 和 summary.json。
@@ -19,6 +20,7 @@ llm_calls_<进程号>.jsonl；own_memory 另有 memory.jsonl。全部跑完后�
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import re
@@ -35,13 +37,13 @@ from agent.agent import MemoryAgent, TaskResult
 from agent.baselines import ExpertDemoMemory, NullMemory
 from agent.list_memory import ListMemory
 from envs.alfworld_env import ALFWORLD_DIR, ALFWorldEnv, TASK_TYPES, parse_game_dir, stratified_sample
-from experiments.metrics import MetricsTracker, accuracy_with_ci
+from experiments.metrics import TASK_FIELDS, MetricsTracker, accuracy_with_ci
 from llm.client import LLMClient, LLMError
 from memory.entry import MemoryEntry
 
-CONFIGS = ["no_demo", "expert_demo", "own_memory", "working_memory"]
+CONFIGS = ["no_demo", "expert_demo", "own_memory", "working_memory", "generic_working_memory"]
 DEFAULT_CONFIGS = ["no_demo", "expert_demo", "own_memory"]
-WORKING_MEMORY_CONFIGS = {"working_memory"}
+WORKING_MEMORY_KIND = {"working_memory": "alfworld", "generic_working_memory": "generic"}   # 其余配置不用
 FAILURE_KINDS = ["invalid_actions", "target_not_found", "found_not_taken", "wrong_procedure"]
 
 
@@ -94,6 +96,33 @@ def _read_jsonl(path: Path) -> list[dict]:
         return [json.loads(line) for line in f if line.strip()]
 
 
+def drop_error_tests(cdir: Path) -> int:
+    """把接口出错（error 不为空）的测试局从 episodes.jsonl 和 tasks.csv 里移出，--resume 时重跑。
+
+    移出的记录追加到 episodes_errors.jsonl 备查。返回移出的局数。
+    """
+    recs = _read_jsonl(cdir / "episodes.jsonl")
+    bad = [r for r in recs if r["phase"] == "test" and r["error"] is not None]
+    if not bad:
+        return 0
+    for r in bad:
+        _append_jsonl(cdir / "episodes_errors.jsonl", r)
+    bad_ids = {r["task_id"] for r in bad}
+    with (cdir / "episodes.jsonl").open("w", encoding="utf-8") as f:
+        for r in recs:
+            if r not in bad:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    csv_path = cdir / "tasks.csv"
+    if csv_path.exists():
+        with csv_path.open(encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+        with csv_path.open("w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=TASK_FIELDS, extrasaction="ignore")
+            w.writeheader()
+            w.writerows(r for r in rows if not (r["phase"] == "test" and r["task_id"] in bad_ids))
+    return len(bad)
+
+
 def play(agent: MemoryAgent, env: ALFWorldEnv, task_id: str, learn: bool) -> tuple[TaskResult, dict]:
     task = env.reset(task_id)
     try:
@@ -112,6 +141,8 @@ def _shown_pool(memory) -> list[MemoryEntry]:
         return memory.entries
     if isinstance(memory, ExpertDemoMemory):
         return memory._demos
+    if callable(getattr(memory, "entries", None)):
+        return memory.entries()
     return []
 
 
@@ -146,16 +177,16 @@ def _exit_with_parent(parent_pid: int) -> None:
     threading.Thread(target=watch, daemon=True).start()
 
 
-def _worker_agent(args, cdir: Path, memory, working: bool = False) -> tuple[MemoryAgent, ALFWorldEnv]:
+def _worker_agent(args, cdir: Path, memory, working: str = "") -> tuple[MemoryAgent, ALFWorldEnv]:
     env = _WORKER.setdefault("env", ALFWorldEnv())
     key = ("llm", str(cdir))
     if key not in _WORKER:
         _WORKER[key] = LLMClient(args.model, args.provider,
                                  log_path=cdir / f"llm_calls_{os.getpid()}.jsonl")
-    return MemoryAgent(env, _WORKER[key], memory, consolidate_every=0, use_working_memory=working), env
+    return MemoryAgent(env, _WORKER[key], memory, consolidate_every=0, working_memory=working), env
 
 
-def test_one(args, cdir: Path, memory, task_id: str, working: bool = False) -> tuple[TaskResult, dict]:
+def test_one(args, cdir: Path, memory, task_id: str, working: str = "") -> tuple[TaskResult, dict]:
     """测试阶段的一局：只读记忆，可以并行。"""
     agent, env = _worker_agent(args, cdir, memory, working)
     return play(agent, env, task_id, learn=False)
@@ -192,11 +223,14 @@ def run_all(args, env: ALFWorldEnv, test_ids: list[str], out: Path) -> None:
     cdirs = {name: out / name for name in args.configs}
     for d in cdirs.values():
         d.mkdir(parents=True, exist_ok=True)
+    for name, d in cdirs.items():
+        if n := drop_error_tests(d):
+            print(f"  [{name}] {n} 局上次接口出错，重跑", flush=True)
     trackers = {name: MetricsTracker(d, name, f"{args.provider}:{args.model}") for name, d in cdirs.items()}
     done = {name: {r["task_id"] for r in _read_jsonl(d / "episodes.jsonl") if r["phase"] == "test"}
             for name, d in cdirs.items()}
     memories = {}
-    for name in ("no_demo", "working_memory"):
+    for name in ("no_demo", *WORKING_MEMORY_KIND):
         if name in args.configs:
             memories[name] = NullMemory()
     if "expert_demo" in args.configs:
@@ -214,14 +248,19 @@ def run_all(args, env: ALFWorldEnv, test_ids: list[str], out: Path) -> None:
             # 先提交经验流，让它尽早占住一个进程；其余测试局在剩下的进程里并行
             pending[pool.submit(learn_stream, args, cdirs["own_memory"])] = ("own_memory", None)
 
+        def submit(name, tid):
+            if tid not in done[name]:
+                pending[pool.submit(test_one, args, cdirs[name], memories[name], tid,
+                                    WORKING_MEMORY_KIND.get(name, ""))] = (name, tid)
+
         def submit_tests(name):
             for tid in test_ids:
-                if tid not in done[name]:
-                    pending[pool.submit(test_one, args, cdirs[name], memories[name], tid,
-                                        name in WORKING_MEMORY_CONFIGS)] = (name, tid)
+                submit(name, tid)
 
-        for name in memories:
-            submit_tests(name)
+        # 各配置交替提交（第 1 局的各配置、第 2 局的各配置……），让各组同时进行，避免先后跑带来的时段差异
+        for tid in test_ids:
+            for name in list(memories):
+                submit(name, tid)
         while pending:
             finished, _ = wait(pending, return_when=FIRST_COMPLETED)
             for fut in finished:

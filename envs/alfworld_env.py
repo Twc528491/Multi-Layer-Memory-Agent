@@ -126,7 +126,8 @@ class ExplorationTracker:
             if obj in self.carrying:
                 self.carrying.remove(obj)
 
-    def render(self) -> str:
+    def render(self, admissible: list[str] | None = None) -> str:
+        """admissible 不用（位置列表在开局时已记下），只为与通用工作记忆接口一致。"""
         checked = [f"{loc} ({', '.join(items) if items else 'empty'})"
                    for loc, items in self.contents.items()]
         closed = [loc for loc in self.locations if loc in self.closed]

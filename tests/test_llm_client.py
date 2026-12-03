@@ -66,9 +66,17 @@ class TestRetries(unittest.TestCase):
 
     def test_repeated_disconnects_become_llm_error(self):
         import http.client
-        out, op, _ = self._run([http.client.RemoteDisconnected("closed")] * 10)
+        out, op, sleep = self._run([http.client.RemoteDisconnected("closed")] * 20)
         self.assertIsInstance(out, LLMError)
-        self.assertEqual(op.call_count, 4)
+        self.assertEqual(op.call_count, 13)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [2, 4, 8, 16] + [30] * 7)
+
+    def test_ssl_eof_outage_backs_off_then_recovers(self):
+        import ssl
+        eof = urllib.error.URLError(ssl.SSLEOFError(8, "EOF occurred in violation of protocol"))
+        out, op, sleep = self._run([eof] * 6 + [_Resp(OK)])
+        self.assertEqual((out, op.call_count), ("hi", 7))
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [2, 4, 8, 16, 30])
 
     def test_client_error_not_retried(self):
         out, op, _ = self._run([_http_error(400)])
