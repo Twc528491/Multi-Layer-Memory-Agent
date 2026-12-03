@@ -86,17 +86,14 @@ def trial_repro(args, env: GSM8KEnv, out_dir: Path) -> None:
 
 def trial_similarity(args, env: GSM8KEnv, out_dir: Path) -> None:
     import numpy as np
-    try:
-        from sentence_transformers import SentenceTransformer
-    except ImportError:
-        raise SystemExit("需要 sentence-transformers：pip install sentence-transformers")
+    from index.embedder import Embedder
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     tasks = [env.reset(t) for t in env.stream_ids(args.n)]
-    model = SentenceTransformer(config.EMBED_MODEL)
-    emb = model.encode([t.text for t in tasks], normalize_embeddings=True)
+    model = Embedder(config.EMBED_MODEL, dimensions=config.EMBED_DIM)
+    emb = np.asarray(model.embed([t.text for t in tasks]))
     sims = emb @ emb.T
     iu = np.triu_indices(len(tasks), k=1)
     all_sims = sims[iu]

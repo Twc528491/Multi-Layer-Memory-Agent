@@ -10,7 +10,7 @@ from agent.baselines import ExpertDemoMemory, NullMemory
 from agent.list_memory import ListMemory
 from envs.alfworld_env import (ALFWorldEnv, ExplorationTracker, objects_seen, parse_game_dir,
                                stratified_sample)
-from experiments.alfworld_compare import classify_failure, summarize
+from experiments.alfworld_compare import classify_failure, drop_error_tests, summarize
 from llm import prompts
 from tests.fakes import FakeLLM
 
@@ -204,18 +204,28 @@ class TestAlfworldLoop(unittest.TestCase):
         self.assertEqual(llm.calls[1][1][-1]["content"], prompts.ALFWORLD_ACTION_ONLY)
         self.assertEqual(r.trajectory[0]["output"], "Action: go to countertop 1")
 
-    def test_working_memory_section_only_when_enabled(self):
+    def test_working_memory_section_by_kind(self):
         env = make_env()
-        for flag in (False, True):
+        for kind in ("", "alfworld", "generic"):
             llm = FakeLLM([f"Action: {a}" for a in WIN])
-            MemoryAgent(env, llm, NullMemory(), consolidate_every=0, use_working_memory=flag).solve(
+            MemoryAgent(env, llm, NullMemory(), consolidate_every=0, working_memory=kind).solve(
                 env.reset(PICK), learn=False)
             second = llm.calls[1][1][1]["content"]
-            self.assertEqual("[Explored so far]" in second, flag)
-            if flag:
+            self.assertEqual("[Explored so far]" in second, bool(kind))
+            if kind:
+                self.assertLess(second.index("[Explored so far]"), second.index("[Current task]"))
+            if kind == "alfworld":
                 self.assertIn("Checked: countertop 1 (apple 1, bread 2)", second)
                 self.assertIn("Not visited yet: fridge 1", second)
-                self.assertLess(second.index("[Explored so far]"), second.index("[Current task]"))
+            if kind == "generic":
+                self.assertIn("- go to countertop 1 -> You arrive at countertop 1. On the countertop 1, "
+                              "you see a apple 1, and a bread 2.", second)
+                self.assertIn("- go to: fridge 1", second)
+                self.assertNotIn("Checked:", second)
+
+    def test_unknown_working_memory_kind_rejected(self):
+        with self.assertRaises(ValueError):
+            MemoryAgent(make_env(), FakeLLM(["x"]), NullMemory(), working_memory="graph")
 
     def test_test_phase_does_not_write_or_reflect(self):
         env = make_env()
@@ -318,6 +328,25 @@ class TestCompare(unittest.TestCase):
             self.assertEqual(row["by_type"], {"heat": "0/1", "pick": "1/1"})
             self.assertEqual(row["failures"], {"target_not_found": 1})     # 旧分类按轨迹重新分类
             self.assertIn("| no_demo | 2 | 50.0% |", (out / "summary.md").read_text(encoding="utf-8"))
+
+    def test_drop_error_tests(self):
+        with tempfile.TemporaryDirectory() as d:
+            cdir = Path(d)
+            recs = [{"task_id": PICK, "phase": "test", "error": None},
+                    {"task_id": HEAT, "phase": "test", "error": "无法连接"},
+                    {"task_id": HEAT, "phase": "experience", "error": "无法连接"}]   # 经验流的局不动
+            with (cdir / "episodes.jsonl").open("w", encoding="utf-8") as f:
+                f.writelines(json.dumps(r) + "\n" for r in recs)
+            (cdir / "tasks.csv").write_text("task_id,phase,success\n" f"{PICK},test,1\n{HEAT},test,0\n",
+                                            encoding="utf-8")
+            self.assertEqual(drop_error_tests(cdir), 1)
+            kept = [json.loads(l) for l in (cdir / "episodes.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(kept, [recs[0], recs[2]])
+            self.assertEqual(json.loads((cdir / "episodes_errors.jsonl").read_text(encoding="utf-8")), recs[1])
+            csv_text = (cdir / "tasks.csv").read_text(encoding="utf-8")
+            self.assertIn(PICK, csv_text)
+            self.assertNotIn(HEAT, csv_text)
+            self.assertEqual(drop_error_tests(cdir), 0)
 
 
 if __name__ == "__main__":

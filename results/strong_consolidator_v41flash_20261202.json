@@ -1,0 +1,485 @@
+{
+  "generated_at": "2026-12-02T13:03:26.642638+00:00",
+  "source_experiment": "results/alfworld/abc18_qwen35_9b_20261202",
+  "baseline": {
+    "summarizer_model": "Qwen/Qwen3.5-9B",
+    "validator_model": "Qwen/Qwen3.5-9B",
+    "summary": {
+      "total_candidates": 5,
+      "passed": 1,
+      "rejected": 4,
+      "pass_rate": 0.2,
+      "task_flips_to_pass": 0,
+      "task_flips_to_fail": 4,
+      "mean_step_delta": 3.6
+    },
+    "validation_records": [
+      {
+        "rule": "Prioritize using the nearest available clean item rather than over-searching for a perfect match, as excessive searching leads to distraction and task failure. Once an item is placed in the target location, immediately stop interacting with it to avoid the error of repeatedly moving it back and forth.",
+        "passed": true,
+        "tasks": [
+          {
+            "task_id": "train/pick_clean_then_place_in_recep-Cup-None-Microwave-14/trial_T20190907_120854_419532",
+            "without_rule": {
+              "success": true,
+              "steps": 21
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 11
+            }
+          },
+          {
+            "task_id": "train/pick_clean_then_place_in_recep-DishSponge-None-Shelf-1/trial_T20190908_114111_289794",
+            "without_rule": {
+              "success": true,
+              "steps": 41
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 13
+            }
+          },
+          {
+            "task_id": "train/pick_clean_then_place_in_recep-Plate-None-Shelf-1/trial_T20190907_114616_377252",
+            "without_rule": {
+              "success": true,
+              "steps": 32
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 12
+            }
+          }
+        ]
+      },
+      {
+        "rule": "Successful approaches immediately retrieve the target item from the fridge upon opening it and proceed directly to the next location, whereas failed attempts repeatedly oscillate between the fridge and sink without completing the retrieval or placement steps. Therefore, the rule is to avoid unnecessary back-and-forth movement between locations and instead execute the retrieval and transport of the item in a single continuous sequence.",
+        "passed": false,
+        "tasks": [
+          {
+            "task_id": "train/pick_cool_then_place_in_recep-Bowl-None-CounterTop-17/trial_T20190909_080537_886002",
+            "without_rule": {
+              "success": true,
+              "steps": 18
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 33
+            }
+          },
+          {
+            "task_id": "train/pick_cool_then_place_in_recep-Cup-None-Cabinet-12/trial_T20190909_102717_341286",
+            "without_rule": {
+              "success": true,
+              "steps": 10
+            },
+            "with_rule": {
+              "success": false,
+              "steps": 50
+            }
+          },
+          {
+            "task_id": "train/pick_cool_then_place_in_recep-Potato-None-Microwave-20/trial_T20190909_035658_081195",
+            "without_rule": {
+              "success": true,
+              "steps": 48
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 18
+            }
+          }
+        ]
+      },
+      {
+        "rule": "When retrieving an object, the agent should move directly to the target location and place the object there immediately upon retrieval, rather than moving the object back and forth between intermediate locations. This direct approach prevents redundant movements and ensures the task is completed efficiently.",
+        "passed": false,
+        "tasks": [
+          {
+            "task_id": "train/pick_and_place_simple-Candle-None-CounterTop-411/trial_T20190906_200812_843662",
+            "without_rule": {
+              "success": true,
+              "steps": 11
+            },
+            "with_rule": {
+              "success": false,
+              "steps": 50
+            }
+          },
+          {
+            "task_id": "train/pick_and_place_simple-KeyChain-None-Drawer-208/trial_T20190909_013444_420195",
+            "without_rule": {
+              "success": true,
+              "steps": 5
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 15
+            }
+          },
+          {
+            "task_id": "train/pick_and_place_simple-Vase-None-SideTable-209/trial_T20190909_053401_266687",
+            "without_rule": {
+              "success": true,
+              "steps": 4
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 4
+            }
+          }
+        ]
+      },
+      {
+        "rule": "When moving multiple items to a target location, verify the specific identity of each object before transferring it to avoid repeatedly moving the wrong item. Ensure that once an item is successfully placed in the target container, it is not moved back to an intermediate location or another object's source.",
+        "passed": false,
+        "tasks": [
+          {
+            "task_id": "train/pick_two_obj_and_place-KeyChain-None-Dresser-322/trial_T20190908_051114_312895",
+            "without_rule": {
+              "success": true,
+              "steps": 40
+            },
+            "with_rule": {
+              "success": false,
+              "steps": 50
+            }
+          },
+          {
+            "task_id": "train/pick_two_obj_and_place-Pen-None-Dresser-327/trial_T20190912_025637_251961",
+            "without_rule": {
+              "success": false,
+              "steps": 50
+            },
+            "with_rule": {
+              "success": false,
+              "steps": 50
+            }
+          },
+          {
+            "task_id": "train/pick_two_obj_and_place-SoapBar-None-Shelf-415/trial_T20190908_070656_373737",
+            "without_rule": {
+              "success": false,
+              "steps": 50
+            },
+            "with_rule": {
+              "success": false,
+              "steps": 50
+            }
+          }
+        ]
+      },
+      {
+        "rule": "The most effective approach involves retrieving the target item from its storage location and heating it before moving it to the final destination, whereas inefficient strategies waste steps by navigating to irrelevant locations or attempting to move items to their final destination before they are heated. Specifically, Entry 3 succeeded with a clear sequence of retrieval, heating, and placement, while Entries 9 and 15 failed due to excessive, redundant navigation and incorrect ordering of operations like moving an item to its final spot before heating it.",
+        "passed": false,
+        "tasks": [
+          {
+            "task_id": "train/pick_heat_then_place_in_recep-Apple-None-CounterTop-5/trial_T20190907_113507_490654",
+            "without_rule": {
+              "success": true,
+              "steps": 25
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 26
+            }
+          },
+          {
+            "task_id": "train/pick_heat_then_place_in_recep-Apple-None-GarbageCan-12/trial_T20190907_220233_281670",
+            "without_rule": {
+              "success": true,
+              "steps": 13
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 19
+            }
+          },
+          {
+            "task_id": "train/pick_heat_then_place_in_recep-Mug-None-CoffeeMachine-6/trial_T20190906_214040_587134",
+            "without_rule": {
+              "success": true,
+              "steps": 29
+            },
+            "with_rule": {
+              "success": false,
+              "steps": 50
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "strong_consolidator": {
+    "summarizer_model": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "summarizer_provider": "siliconflow",
+    "validator_model": "Qwen/Qwen3-8B",
+    "validator_provider": "siliconflow",
+    "consolidation_report": {
+      "iteration": 18,
+      "before": 17,
+      "merged": 0,
+      "new_rules": 4,
+      "rejected_rules": 1,
+      "pruned": 0,
+      "after": 21
+    },
+    "summarizer_usage": {
+      "calls": 5,
+      "prompt_tokens": 5009,
+      "completion_tokens": 197,
+      "seconds": 10.496044835017528
+    },
+    "validator_usage": {
+      "calls": 983,
+      "prompt_tokens": 1697190,
+      "completion_tokens": 45798,
+      "seconds": 2396.4644068736234
+    },
+    "summary": {
+      "total_candidates": 5,
+      "passed": 4,
+      "rejected": 1,
+      "pass_rate": 0.8,
+      "task_flips_to_pass": 3,
+      "task_flips_to_fail": 2,
+      "mean_step_delta": -1.4
+    },
+    "validation_records": [
+      {
+        "rule": "Once an item is placed in the target location and the placement is confirmed, stop interacting with it rather than repeatedly taking and moving it again; also prioritize using a nearby clean item instead of over-searching cabinets and fridges.",
+        "passed": false,
+        "tasks": [
+          {
+            "task_id": "train/pick_clean_then_place_in_recep-Cup-None-Microwave-14/trial_T20190907_120854_419532",
+            "without_rule": {
+              "success": true,
+              "steps": 38
+            },
+            "with_rule": {
+              "success": false,
+              "steps": 50
+            }
+          },
+          {
+            "task_id": "train/pick_clean_then_place_in_recep-DishSponge-None-Shelf-1/trial_T20190908_114111_289794",
+            "without_rule": {
+              "success": true,
+              "steps": 43
+            },
+            "with_rule": {
+              "success": false,
+              "steps": 50
+            }
+          },
+          {
+            "task_id": "train/pick_clean_then_place_in_recep-Plate-None-Shelf-1/trial_T20190907_114616_377252",
+            "without_rule": {
+              "success": true,
+              "steps": 21
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 14
+            }
+          }
+        ]
+      },
+      {
+        "rule": "When a container like the fridge is opened, immediately take the needed object and proceed directly to the target location instead of oscillating between locations.",
+        "passed": true,
+        "tasks": [
+          {
+            "task_id": "train/pick_cool_then_place_in_recep-Bowl-None-CounterTop-17/trial_T20190909_080537_886002",
+            "without_rule": {
+              "success": false,
+              "steps": 50
+            },
+            "with_rule": {
+              "success": false,
+              "steps": 50
+            }
+          },
+          {
+            "task_id": "train/pick_cool_then_place_in_recep-Cup-None-Cabinet-12/trial_T20190909_102717_341286",
+            "without_rule": {
+              "success": true,
+              "steps": 17
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 29
+            }
+          },
+          {
+            "task_id": "train/pick_cool_then_place_in_recep-Potato-None-Microwave-20/trial_T20190909_035658_081195",
+            "without_rule": {
+              "success": false,
+              "steps": 50
+            },
+            "with_rule": {
+              "success": false,
+              "steps": 50
+            }
+          }
+        ]
+      },
+      {
+        "rule": "After retrieving the target object, go directly to the target location and place it there immediately, rather than moving it back and forth between other locations.",
+        "passed": true,
+        "tasks": [
+          {
+            "task_id": "train/pick_and_place_simple-Candle-None-CounterTop-411/trial_T20190906_200812_843662",
+            "without_rule": {
+              "success": true,
+              "steps": 14
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 13
+            }
+          },
+          {
+            "task_id": "train/pick_and_place_simple-KeyChain-None-Drawer-208/trial_T20190909_013444_420195",
+            "without_rule": {
+              "success": true,
+              "steps": 5
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 6
+            }
+          },
+          {
+            "task_id": "train/pick_and_place_simple-Vase-None-SideTable-209/trial_T20190909_053401_266687",
+            "without_rule": {
+              "success": true,
+              "steps": 10
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 8
+            }
+          }
+        ]
+      },
+      {
+        "rule": "Verify each object's identity before moving it, and once an object is placed in the target container, leave it there rather than moving it back out.",
+        "passed": true,
+        "tasks": [
+          {
+            "task_id": "train/pick_two_obj_and_place-KeyChain-None-Dresser-322/trial_T20190908_051114_312895",
+            "without_rule": {
+              "success": false,
+              "steps": 50
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 43
+            }
+          },
+          {
+            "task_id": "train/pick_two_obj_and_place-Pen-None-Dresser-327/trial_T20190912_025637_251961",
+            "without_rule": {
+              "success": false,
+              "steps": 50
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 47
+            }
+          },
+          {
+            "task_id": "train/pick_two_obj_and_place-SoapBar-None-Shelf-415/trial_T20190908_070656_373737",
+            "without_rule": {
+              "success": false,
+              "steps": 50
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 39
+            }
+          }
+        ]
+      },
+      {
+        "rule": "To heat an object and place it elsewhere, first take the object, then heat it with the microwave, then move it to the target location; avoid extra move/take cycles around the microwave, as the successful apple task did this directly while the lower-scoring hot-apple task repeated microwave open/take/move steps.",
+        "passed": true,
+        "tasks": [
+          {
+            "task_id": "train/pick_heat_then_place_in_recep-Apple-None-CounterTop-5/trial_T20190907_113507_490654",
+            "without_rule": {
+              "success": true,
+              "steps": 12
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 8
+            }
+          },
+          {
+            "task_id": "train/pick_heat_then_place_in_recep-Apple-None-GarbageCan-12/trial_T20190907_220233_281670",
+            "without_rule": {
+              "success": false,
+              "steps": 50
+            },
+            "with_rule": {
+              "success": false,
+              "steps": 50
+            }
+          },
+          {
+            "task_id": "train/pick_heat_then_place_in_recep-Mug-None-CoffeeMachine-6/trial_T20190906_214040_587134",
+            "without_rule": {
+              "success": true,
+              "steps": 42
+            },
+            "with_rule": {
+              "success": true,
+              "steps": 24
+            }
+          }
+        ]
+      }
+    ],
+    "accepted_rules": [
+      {
+        "task_type": "cool",
+        "content": "When a container like the fridge is opened, immediately take the needed object and proceed directly to the target location instead of oscillating between locations.",
+        "source_ids": [
+          4,
+          10,
+          16
+        ]
+      },
+      {
+        "task_type": "pick",
+        "content": "After retrieving the target object, go directly to the target location and place it there immediately, rather than moving it back and forth between other locations.",
+        "source_ids": [
+          0,
+          6,
+          12
+        ]
+      },
+      {
+        "task_type": "pick_two",
+        "content": "Verify each object's identity before moving it, and once an object is placed in the target container, leave it there rather than moving it back out.",
+        "source_ids": [
+          5,
+          11,
+          17
+        ]
+      },
+      {
+        "task_type": "heat",
+        "content": "To heat an object and place it elsewhere, first take the object, then heat it with the microwave, then move it to the target location; avoid extra move/take cycles around the microwave, as the successful apple task did this directly while the lower-scoring hot-apple task repeated microwave open/take/move steps.",
+        "source_ids": [
+          3,
+          9,
+          15
+        ]
+      }
+    ]
+  }
+}

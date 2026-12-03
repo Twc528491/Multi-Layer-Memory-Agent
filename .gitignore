@@ -3,4 +3,25 @@ __pycache__/
 .venv/
 .pytest_cache/
 data/
-results/
+.env
+.env.*
+!.env.example
+.DS_Store
+
+# Plan A (lightweight repo): ignore heavy raw experiment artifacts (~532 MB),
+# keep only lightweight summaries, manifests, conclusions & benchmark JSONs (~0.21 MB)
+results/**
+!results/
+!results/*.json
+!results/alfworld/
+!results/alfworld/*/
+!results/alfworld/*/summary.json
+!results/alfworld/*/summary.md
+!results/alfworld/*/run.json
+!results/alfworld/*/conclusion.md
+!results/alfworld/*/multi_agent_summary.json
+!results/gsm8k/
+!results/gsm8k/*/
+!results/gsm8k/*/curve.json
+!results/gsm8k/*/curve.csv
+!results/gsm8k/*/run.json
