@@ -858,6 +858,7 @@ html, body {
 .step-counter { font-family: var(--mono); font-size: 12.5px; min-width: 90px; }
 
 .replay-col {
+  position: relative;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--bg-card);
