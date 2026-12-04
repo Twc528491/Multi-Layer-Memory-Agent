@@ -20,6 +20,9 @@
     replayRightCfg: "full_memory",
     replayData: null,
     replayStep: 1,
+    replaySyncScroll: true,
+    _ignoreScrollSide: null,
+    _programmaticScrollUntil: 0,
     playTimer: null,
     autoRefreshTimer: null,
     graphCtrl: null,
@@ -1169,6 +1172,14 @@
       setReplayStep(maxStep);
     });
     document.getElementById("stepPlayBtn").addEventListener("click", toggleReplayPlay);
+
+    const syncToggle = document.getElementById("syncScrollToggle");
+    if (syncToggle) {
+      syncToggle.checked = state.replaySyncScroll;
+      syncToggle.addEventListener("change", (e) => {
+        state.replaySyncScroll = e.target.checked;
+      });
+    }
   }
 
   function stopReplayPlay() {
@@ -1374,10 +1385,11 @@
       card.addEventListener("click", () => setReplayStep(parseInt(card.dataset.step, 10)));
     });
 
+    bindReplayScrollSync();
     setReplayStep(1);
   }
 
-  function setReplayStep(step) {
+  function updateActiveStepHighlight(step) {
     const maxStep = parseInt(document.getElementById("stepScrubber").max, 10) || 1;
     const clamped = Math.max(1, Math.min(maxStep, step));
     state.replayStep = clamped;
@@ -1387,8 +1399,95 @@
     document.querySelectorAll("#replayColumns .step-card").forEach((card) => {
       const isMatch = parseInt(card.dataset.step, 10) === clamped;
       card.classList.toggle("active-step", isMatch);
-      if (isMatch) {
-        card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+    return clamped;
+  }
+
+  function bindReplayScrollSync() {
+    const leftCol = document.getElementById("replayCol_left");
+    const rightCol = document.getElementById("replayCol_right");
+    if (!leftCol || !rightCol) return;
+
+    const getHeaderOffset = (col) => {
+      const hdr = col.querySelector(".replay-col-header");
+      return hdr ? hdr.offsetHeight + 8 : 42;
+    };
+
+    const syncFrom = (srcSide, srcCol, dstSide, dstCol) => {
+      if (!state.replaySyncScroll) return;
+      if (state._ignoreScrollSide === srcSide) return;
+      if (performance.now() < state._programmaticScrollUntil) return;
+
+      const srcCards = Array.from(srcCol.querySelectorAll(".step-card"));
+      const dstCards = Array.from(dstCol.querySelectorAll(".step-card"));
+      if (!srcCards.length || !dstCards.length) return;
+
+      const srcHeader = getHeaderOffset(srcCol);
+      const dstHeader = getHeaderOffset(dstCol);
+      const probeY = srcCol.scrollTop + srcHeader;
+
+      // Locate card containing probeY (fallback to first/last)
+      let activeCard = srcCards[0];
+      for (let i = 0; i < srcCards.length; i++) {
+        const c = srcCards[i];
+        if (c.offsetTop <= probeY + 2) {
+          activeCard = c;
+        } else {
+          break;
+        }
+      }
+
+      const stepNum = parseInt(activeCard.dataset.step, 10) || 1;
+      const frac = Math.max(
+        0,
+        Math.min(1, (probeY - activeCard.offsetTop) / Math.max(1, activeCard.offsetHeight))
+      );
+
+      let targetTop;
+      const maxDstScroll = Math.max(0, dstCol.scrollHeight - dstCol.clientHeight);
+      const matchingDst = dstCol.querySelector(`.step-card[data-step="${stepNum}"]`);
+      if (matchingDst) {
+        targetTop = Math.max(
+          0,
+          Math.min(maxDstScroll, matchingDst.offsetTop - dstHeader + frac * matchingDst.offsetHeight)
+        );
+      } else {
+        targetTop = maxDstScroll;
+      }
+
+      state._ignoreScrollSide = dstSide;
+      dstCol.scrollTop = targetTop;
+      requestAnimationFrame(() => {
+        if (state._ignoreScrollSide === dstSide) {
+          state._ignoreScrollSide = null;
+        }
+      });
+
+      if (stepNum !== state.replayStep) {
+        updateActiveStepHighlight(stepNum);
+      }
+    };
+
+    leftCol.addEventListener("scroll", () => syncFrom("left", leftCol, "right", rightCol), { passive: true });
+    rightCol.addEventListener("scroll", () => syncFrom("right", rightCol, "left", leftCol), { passive: true });
+  }
+
+  function setReplayStep(step) {
+    const clamped = updateActiveStepHighlight(step);
+    state._programmaticScrollUntil = performance.now() + 380;
+
+    ["replayCol_left", "replayCol_right"].forEach((colId) => {
+      const col = document.getElementById(colId);
+      if (!col) return;
+      const hdr = col.querySelector(".replay-col-header");
+      const headerOffset = hdr ? hdr.offsetHeight + 8 : 42;
+      const targetCard = col.querySelector(`.step-card[data-step="${clamped}"]`);
+      if (targetCard) {
+        const top = Math.max(0, targetCard.offsetTop - headerOffset);
+        col.scrollTo({ top, behavior: "smooth" });
+      } else {
+        const maxTop = Math.max(0, col.scrollHeight - col.clientHeight);
+        col.scrollTo({ top: maxTop, behavior: "smooth" });
       }
     });
   }

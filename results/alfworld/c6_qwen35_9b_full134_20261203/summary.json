@@ -1,0 +1,83 @@
+[
+  {
+    "config": "no_demo",
+    "n": 134,
+    "success": 0.5597,
+    "ci95": 0.0841,
+    "steps_all": 34.1,
+    "steps_success": 21.6,
+    "invalid_rate": 0.113,
+    "repeat_rate": 0.426,
+    "covered": 0.0,
+    "errors": 0,
+    "by_type": {
+      "clean": "13/31",
+      "cool": "8/21",
+      "heat": "7/23",
+      "look": "12/18",
+      "pick": "24/24",
+      "pick_two": "11/17"
+    },
+    "failures": {
+      "wrong_procedure": 37,
+      "found_not_taken": 7,
+      "target_not_found": 12,
+      "invalid_actions": 3
+    },
+    "stream_success": null
+  },
+  {
+    "config": "full_memory",
+    "n": 134,
+    "success": 0.7836,
+    "ci95": 0.0697,
+    "steps_all": 24.3,
+    "steps_success": 17.3,
+    "invalid_rate": 0.09,
+    "repeat_rate": 0.431,
+    "covered": 1.0,
+    "errors": 0,
+    "by_type": {
+      "clean": "20/31",
+      "cool": "18/21",
+      "heat": "21/23",
+      "look": "18/18",
+      "pick": "22/24",
+      "pick_two": "6/17"
+    },
+    "failures": {
+      "wrong_procedure": 20,
+      "target_not_found": 6,
+      "invalid_actions": 1,
+      "found_not_taken": 2
+    },
+    "stream_success": null
+  },
+  {
+    "config": "full_memory_official_ds_rules",
+    "n": 134,
+    "success": 0.7761,
+    "ci95": 0.0706,
+    "steps_all": 25.0,
+    "steps_success": 17.8,
+    "invalid_rate": 0.117,
+    "repeat_rate": 0.458,
+    "covered": 1.0,
+    "errors": 0,
+    "by_type": {
+      "clean": "20/31",
+      "cool": "17/21",
+      "heat": "20/23",
+      "look": "18/18",
+      "pick": "22/24",
+      "pick_two": "7/17"
+    },
+    "failures": {
+      "wrong_procedure": 18,
+      "invalid_actions": 3,
+      "target_not_found": 6,
+      "found_not_taken": 3
+    },
+    "stream_success": null
+  }
+]

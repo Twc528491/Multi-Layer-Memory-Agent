@@ -13,6 +13,7 @@ data/
 results/**
 !results/
 !results/*.json
+!results/*.md
 !results/alfworld/
 !results/alfworld/*/
 !results/alfworld/*/summary.json
