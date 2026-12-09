@@ -12,18 +12,7 @@ This is why we built a three-layer memory agent: a working stack, an episodic ha
 - **Episodic hash table**: past experiences, indexed by task type.
 - **Memory graph**: links among experiences, rules and concepts.
 
-```mermaid
-flowchart LR
-    RET[Retrieval<br/>kNN, LSH, Trie] -->|context| LLM[Frozen LLM]
-    LLM <--> ENV([ALFWorld])
-    subgraph MEM[Memory]
-        direction LR
-        STK[Working stack] -->|episode ends| HT[Episodic hash table]
-        HT -->|consolidate| GR[Memory graph]
-    end
-    LLM --> STK
-    MEM --> RET
-```
+![The agent loop and the three memory layers](docs/images/architecture.svg)
 
 Retrieval returns experiences, rules and hints for the current task, using cosine kNN, cosine LSH and a trie. Consolidation uses an LLM summarizer to propose rules from experiences, and a validator that tests each rule before it is kept.
 
@@ -37,15 +26,7 @@ All results are on ALFWorld `valid_unseen` (134 tasks, seed 0). The model weight
 
 Memory has two parts, and each can come from a different model. The bank is the set of experiences stored from a model's own play. Rules are lessons distilled from those experiences by a summarizer and kept only if a validator confirms they help.
 
-```mermaid
-flowchart LR
-    A["Model A<br/>plays episodes"] -->|bank written by A| BK[Bank<br/>experiences]
-    BK --> B["Model B<br/>summarizer + validator"]
-    B -->|rules written by B| RU[Rules]
-    BK --> M[Memory]
-    RU --> M
-    M --> C["Model C<br/>solves tasks"]
-```
+![Each memory part can be written by a different model](docs/images/memory-sources.svg)
 
 | Model | Memory | Success |
 | --- | --- | --- |
