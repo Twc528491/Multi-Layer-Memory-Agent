@@ -1,63 +1,145 @@
-# LLM Agent 记忆与进化系统
+# Multi-Layer Memory Agent
 
-设计见 [架构文档](Project%204%20架构文档：LLM%20Agent%20记忆与进化系统.md)。代码兼容 Python 3.10+，Windows、WSL2、macOS 均可运行（ALFWorld 除外，需要 WSL2 或 macOS）。
+A frozen LLM agent that improves through memory consolidation and experience replay.
 
-## 目录与负责人
+LLMs are inherently stateless: every episode starts from scratch, so they keep making the same mistakes. Prompting the model with past trajectories seems like an obvious fix, but on ALFWorld it yielded no improvement. LLMs need structured memory, not simple lists of previous experiences.
 
-| 目录 | 负责 | 状态 |
+This is why we built a three-layer memory agent: a working stack, an episodic hash table, and a memory graph. With memory written by stronger models, it lifts Qwen3.5-4B above Qwen3.5-9B without memory, a model more than twice its size.
+
+Stronger ≠ Better: a model's own rules outperformed rules written by stronger models.
+
+## Results
+
+All results are on ALFWorld `valid_unseen` (134 tasks, seed 0). The model weights are frozen; only the memory changes. The 95% confidence interval on each success rate is roughly ±7 to ±8 percentage points.
+
+### Qwen3.5-4B and Qwen3.5-9B
+
+Memory has two parts, and each can come from a different model. The bank is the set of experiences stored from a model's own play. Rules are lessons distilled from those experiences by a summarizer and kept only if a validator confirms they help.
+
+```mermaid
+flowchart LR
+    A["Model A<br/>plays episodes"] -->|bank written by A| BK[Bank<br/>experiences]
+    BK --> B["Model B<br/>summarizer + validator"]
+    B -->|rules written by B| RU[Rules]
+    BK --> M[Memory]
+    RU --> M
+    M --> C["Model C<br/>solves tasks"]
+```
+
+| Model | Memory | Success |
 | --- | --- | --- |
-| `config.py` | 三人共用 | 已写入文档中的全部初始值 |
-| `memory/` | A | 工作栈、哈希表、图、MemorySystem 已接入；支持冻结与快照 |
-| `index/` | B | 在线 Embedder、KNN、Trie、Consolidator 已接入 |
-| `envs/`、`llm/`、`agent/`、`experiments/` | C | ALFWorld 闭环、规则验证、完整记忆对比与恢复入口已接入 |
+| Qwen3.5-4B | none | 39.6% |
+| Qwen3.5-4B | written by itself | 60.5% |
+| Qwen3.5-4B | bank written by Qwen3.5-9B | 68.7% |
+| Qwen3.5-4B | rules written by DeepSeek | 71.6% |
+| Qwen3.5-9B | none | 56.0% |
+| Qwen3.5-9B | written by itself (bank and rule) | 78.4% |
 
-`agent/list_memory.py` 保留为简单列表记忆对照。当前主线为 ALFWorld；GSM8K 历史代码仍保留。
+Qwen3.5-4B with the 9B-written bank beats Qwen3.5-9B without memory (McNemar exact test, p = 0.033). With DeepSeek-written rules, p = 0.0075.
 
-本地 A/B/C 接入情况、验证范围和新命令见 [ABC 集成说明](docs/ABC集成说明.md)。
+### Ablation and rule source: Qwen3-8B
 
-## 常用命令
+These two experiments use Qwen3-8B, not the Qwen3.5 models above.
+
+Architecture ablation:
+
+| Configuration | Success |
+| --- | --- |
+| No memory | 50.0% |
+| List memory (past trajectories only) | 50.0% |
+| Full memory without graph | 50.7% |
+| Full memory without trie | 63.4% |
+| Full memory without rules | 63.4% |
+| Full memory | 62.7% |
+
+Removing the graph costs 11.94 percentage points (p = 0.007).
+
+Who writes the rules:
+
+| Rule writer | Success |
+| --- | --- |
+| Qwen3-8B itself | 67.2% |
+| Qwen3.5-9B | 62.7% |
+| DeepSeek | 61.9% |
+
+Qwen3-8B's own rules beat DeepSeek's by 5.22 percentage points (p = 0.065).
+
+Full tables, per-episode trajectories and statistics are in `results/`.
+
+## Architecture
+
+- **Working stack**: the trajectory of the current task. It is cleared at the start of each task.
+- **Episodic hash table**: past experiences, indexed by task type.
+- **Memory graph**: links among experiences, rules and concepts.
+
+```mermaid
+flowchart LR
+    RET[Retrieval<br/>kNN, LSH, Trie] -->|context| LLM[Frozen LLM]
+    LLM <--> ENV([ALFWorld])
+    subgraph MEM[Memory]
+        direction LR
+        STK[Working stack] -->|episode ends| HT[Episodic hash table]
+        HT -->|consolidate| GR[Memory graph]
+    end
+    LLM --> STK
+    MEM --> RET
+```
+
+Retrieval returns experiences, rules and hints for the current task, using cosine kNN, cosine LSH and a trie. Consolidation uses an LLM summarizer to propose rules from experiences, and a validator that tests each rule before it is kept.
+
+The full design is in the [architecture document](Project%204%20架构文档：LLM%20Agent%20记忆与进化系统.md) (Chinese).
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `memory/` | Working stack, episodic table, memory graph, `MemorySystem` |
+| `index/` | Embedder, kNN, LSH, trie, consolidator |
+| `agent/` | Agent loop and the list-memory baseline |
+| `envs/`, `llm/` | ALFWorld environment and LLM clients |
+| `experiments/` | Experiment runners and comparison scripts |
+| `config.py` | Shared configuration |
+| `results/` | Experiment outputs and summaries |
+
+## Quick start
+
+Python 3.10 or newer. ALFWorld requires WSL2 or macOS.
 
 ```bash
 pip install -r requirements.txt
-python -m envs.gsm8k_env download              # 下载 GSM8K 到 data/gsm8k/
-python -m pytest -q                          # 同时运行 pytest 与 unittest 测试（不请求 API）
-python -m experiments.trial models --models qwen3.5:2b qwen3.5:4b   # 第 1 周试跑
-python -m experiments.run --config no_memory --model qwen3.5:4b     # 实验
+python -m pytest -q    # tests; no API requests
 ```
 
-## ALFWorld
+Cloud API keys go in environment variables (`DEEPSEEK_API_KEY`, `SILICONFLOW_API_KEY`), never in code.
+
+### Running ALFWorld
 
 ```bash
-alfworld-download --data-dir data/alfworld     # 游戏数据约 2G，下载到 data/alfworld/
-python -m experiments.alfworld_compare --model qwen3.5:4b --test 6 --stream 6 --demo-pool 5   # 小规模试跑
-python -m experiments.alfworld_compare --model <模型名> --provider siliconflow    # 默认：测试 30 局、经验流 60 局
-python -m experiments.alfworld_compare --resume results/alfworld/<目录>           # 中断后继续
+alfworld-download --data-dir data/alfworld     # about 2 GB
+python -m experiments.alfworld_compare --model qwen3.5:4b --test 6 --stream 6 --demo-pool 5   # small trial run
+python -m experiments.alfworld_compare --model <model> --provider siliconflow                 # default: 30 test episodes, 60 stream episodes
+python -m experiments.alfworld_compare --resume results/alfworld/<run-directory>              # resume an interrupted run
 ```
 
-`experiments/alfworld_compare.py` 对比三组：无示范、专家示范（ALFWorld 手写专家的轨迹）、自己积累的经验。
-每组的结果在 `<out>/<config>/`，`episodes.jsonl` 里有每局完整轨迹和启发式失败分类，汇总在 `summary.md`。
-4B 以上的模型用硅基流动的云端接口，运行前先设置环境变量 `SILICONFLOW_API_KEY`。
+Each configuration writes to `<out>/<config>/`: `episodes.jsonl` holds every episode's full trajectory with a heuristic failure label, and `summary.md` holds the aggregate. Models of 4B and above use the SiliconFlow cloud API, so set `SILICONFLOW_API_KEY` first.
 
-**macOS 安装**（Python 3.12，用 uv）。`pip install alfworld` 在 Mac 上会遇到三个问题，按下面的顺序装：
+### macOS installation
 
-1. 命令行工具默认的 SDK 比链接器新时，编译 jericho、fast-downward 会报
-   `libSystem.tbd: unknown architecture`。先指定一个旧一点的 SDK：
-   `export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk`（按 `ls /Library/Developer/CommandLineTools/SDKs/` 选一个）
-2. TextWorld 1.7.0 的 `setup.sh` 会从 emshort.com 下载 Inform 7 的 Mac 安装包，经常失败。
-   ALFWorld 用的是 PDDL 游戏，不需要 Inform 7：下载 `textworld==1.7.0` 的 sdist，把 `setup.sh`
-   改成只 `echo` 一行，再 `uv pip install "<解压目录>[pddl]"`
-3. 最后 `uv pip install jericho alfworld==0.4.2`
+`pip install alfworld` fails on macOS in three ways. Install in this order:
+
+1. If the command-line tools' SDK is newer than the linker, building jericho and fast-downward fails with `libSystem.tbd: unknown architecture`. Point `SDKROOT` at an older SDK (see `ls /Library/Developer/CommandLineTools/SDKs/`).
+2. `setup.sh` in TextWorld 1.7.0 downloads an Inform 7 package from emshort.com, which often fails. ALFWorld uses PDDL games and does not need Inform 7: download the `textworld==1.7.0` sdist, change `setup.sh` to a single `echo`, and install from the extracted directory.
+3. Finally, install `jericho` and `alfworld==0.4.2`.
 
 ```bash
 uv venv --python 3.12 .venv
 export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
 uv pip install --python .venv/bin/python -r requirements.txt fast-downward-textworld
-uvx pip download textworld==1.7.0 --no-deps && tar xzf textworld-1.7.0.tar.gz   # 然后按第 2 步修改 setup.sh
+uvx pip download textworld==1.7.0 --no-deps && tar xzf textworld-1.7.0.tar.gz   # then edit setup.sh as in step 2
 uv pip install --python .venv/bin/python "./textworld-1.7.0[pddl]" jericho alfworld==0.4.2
 ```
 
-## 约定
+## Conventions
 
-- 读写文件一律写明 `encoding="utf-8"`，路径用 `pathlib`
-- 数据在 `data/`，实验结果在 `results/`，都不进仓库
-- 云端 API key 放在环境变量中（`DEEPSEEK_API_KEY`、`SILICONFLOW_API_KEY`），不要写进代码
+- Always pass `encoding="utf-8"` when reading or writing files, and use `pathlib` for paths.
+- `data/` and `results/` raw outputs stay out of the repository.
