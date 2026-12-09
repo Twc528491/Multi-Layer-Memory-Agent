@@ -6,7 +6,28 @@ LLMs are inherently stateless: every episode starts from scratch, so they keep m
 
 This is why we built a three-layer memory agent: a working stack, an episodic hash table, and a memory graph. With memory written by stronger models, it lifts Qwen3.5-4B above Qwen3.5-9B without memory, a model more than twice its size.
 
-Stronger ≠ Better: a model's own rules outperformed rules written by stronger models.
+## Architecture
+
+- **Working stack**: the trajectory of the current task. It is cleared at the start of each task.
+- **Episodic hash table**: past experiences, indexed by task type.
+- **Memory graph**: links among experiences, rules and concepts.
+
+```mermaid
+flowchart LR
+    RET[Retrieval<br/>kNN, LSH, Trie] -->|context| LLM[Frozen LLM]
+    LLM <--> ENV([ALFWorld])
+    subgraph MEM[Memory]
+        direction LR
+        STK[Working stack] -->|episode ends| HT[Episodic hash table]
+        HT -->|consolidate| GR[Memory graph]
+    end
+    LLM --> STK
+    MEM --> RET
+```
+
+Retrieval returns experiences, rules and hints for the current task, using cosine kNN, cosine LSH and a trie. Consolidation uses an LLM summarizer to propose rules from experiences, and a validator that tests each rule before it is kept.
+
+The full design is in the [architecture document](Project%204%20架构文档：LLM%20Agent%20记忆与进化系统.md) (Chinese).
 
 ## Results
 
@@ -62,32 +83,9 @@ Who writes the rules:
 | Qwen3.5-9B | 62.7% |
 | DeepSeek | 61.9% |
 
-Qwen3-8B's own rules beat DeepSeek's by 5.22 percentage points (p = 0.065).
+Stronger ≠ Better: a model's own rules outperformed rules written by stronger models. Qwen3-8B's own rules beat DeepSeek's by 5.22 percentage points (p = 0.065).
 
 Full tables, per-episode trajectories and statistics are in `results/`.
-
-## Architecture
-
-- **Working stack**: the trajectory of the current task. It is cleared at the start of each task.
-- **Episodic hash table**: past experiences, indexed by task type.
-- **Memory graph**: links among experiences, rules and concepts.
-
-```mermaid
-flowchart LR
-    RET[Retrieval<br/>kNN, LSH, Trie] -->|context| LLM[Frozen LLM]
-    LLM <--> ENV([ALFWorld])
-    subgraph MEM[Memory]
-        direction LR
-        STK[Working stack] -->|episode ends| HT[Episodic hash table]
-        HT -->|consolidate| GR[Memory graph]
-    end
-    LLM --> STK
-    MEM --> RET
-```
-
-Retrieval returns experiences, rules and hints for the current task, using cosine kNN, cosine LSH and a trie. Consolidation uses an LLM summarizer to propose rules from experiences, and a validator that tests each rule before it is kept.
-
-The full design is in the [architecture document](Project%204%20架构文档：LLM%20Agent%20记忆与进化系统.md) (Chinese).
 
 ## Repository layout
 
@@ -100,6 +98,16 @@ The full design is in the [architecture document](Project%204%20架构文档：L
 | `experiments/` | Experiment runners and comparison scripts |
 | `config.py` | Shared configuration |
 | `results/` | Experiment outputs and summaries |
+
+## Team
+
+Three members split the work by module:
+
+- **Member A**: `memory/`, the working stack, episodic hash table, memory graph and `MemorySystem`.
+- **Member B**: `index/`, the embedder, kNN, LSH, trie and consolidator.
+- **Member C**: `envs/`, `llm/`, `agent/` and `experiments/`, the ALFWorld loop, rule validation and all experiments.
+
+Module interfaces are defined in [docs/接口约定.md](docs/%E6%8E%A5%E5%8F%A3%E7%BA%A6%E5%AE%9A.md) (Chinese).
 
 ## Quick start
 
