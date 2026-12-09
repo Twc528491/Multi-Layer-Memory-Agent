@@ -8,8 +8,9 @@ data/
 !.env.example
 .DS_Store
 
-# Plan A (lightweight repo): ignore heavy raw experiment artifacts (~532 MB),
-# keep only lightweight summaries, manifests, conclusions & benchmark JSONs (~0.21 MB)
+# 实验结果：只入库汇总文件（summary、run、conclusion、multi_agent 汇总、benchmark JSON），约 0.24 MB。
+# 逐局原始文件（按哈希命名的局 JSON、llm_calls、episodes.jsonl、checkpoint.json、tasks.csv 等）
+# 只保存在本地，约 750 MB。dashboard 读取这些文件；克隆后缺少它们，依赖它们的测试会跳过。
 results/**
 !results/
 !results/*.json

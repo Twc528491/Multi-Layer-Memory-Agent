@@ -1,4 +1,4 @@
-"""Tests for Extra 2: VectorClock, CRDTs (PN-Counter, OR-Set), and Multi-Agent Knowledge Graphs."""
+"""Tests for multi-agent sharing: VectorClock, CRDTs (PN-Counter, OR-Set), and Multi-Agent Knowledge Graphs."""
 from types import SimpleNamespace
 import random
 

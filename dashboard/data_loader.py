@@ -1456,7 +1456,7 @@ class DashboardDataLoader:
         return {"status": "pending", "file": None, "data": None, "live_progress": None}
 
     def load_extensions(self) -> dict[str, Any]:
-        """Auto-discover Extra 1 (LSH), Extra 2 (Multi-Agent), and Strong Consolidator outputs."""
+        """Auto-discover LSH, multi-agent, and strong-consolidator outputs."""
         lsh_items: list[dict[str, Any]] = []
         multi_agent_items: list[dict[str, Any]] = []
         lsh_benchmark: dict[str, Any] | None = None

@@ -889,7 +889,7 @@ window.Charts = (() => {
     });
   }
 
-  /* 11. Extra 1: LSH vs KNN Scale Benchmark */
+  /* 11. LSH vs KNN Scale Benchmark */
   function renderLshScaleChart(container, rows) {
     if (!rows || !rows.length) {
       container.innerHTML = `<div class="muted">No scale benchmark data.</div>`;
@@ -944,7 +944,7 @@ window.Charts = (() => {
     });
   }
 
-  /* 12. Extra 1: LSH Speedup vs Recall@6 Tradeoff Scatter */
+  /* 12. LSH Speedup vs Recall@6 Tradeoff Scatter */
   function renderLshTradeoffScatter(container, rows) {
     if (!rows || !rows.length) {
       container.innerHTML = `<div class="muted">No tradeoff benchmark data.</div>`;
@@ -1012,7 +1012,7 @@ window.Charts = (() => {
     svg.appendChild(el("text", { x: pad.left + plotW / 2, y: H - 4, "text-anchor": "middle", fill: mutedCol, "font-size": 11 }, tr("lsh_tradeoff_x", "Speedup vs Brute-Force KNN (N=10,000, dim=4096)")));
   }
 
-  /* 13. Extra 2: Multi-Agent Scenarios A & B Comparison */
+  /* 13. Multi-Agent Scenarios A & B Comparison */
   function renderMultiAgentScenariosAB(container, scenA, scenB) {
     if (!scenA && !scenB) {
       container.innerHTML = `<div class="muted">No scenario A/B data.</div>`;
@@ -1079,7 +1079,7 @@ window.Charts = (() => {
     });
   }
 
-  /* 14. Extra 2: Scenario C Majority-Wrong Recovery Curve */
+  /* 14. Scenario C Majority-Wrong Recovery Curve */
   function renderMultiAgentScenarioCCurve(container, scenC) {
     if (!scenC || !scenC.strategies) {
       container.innerHTML = `<div class="muted">No Scenario C data.</div>`;

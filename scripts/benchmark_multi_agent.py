@@ -1,4 +1,4 @@
-"""Controlled 3-scenario benchmark for Extra 2 multi-agent memory sharing schemes."""
+"""Controlled 3-scenario benchmark for multi-agent memory sharing schemes."""
 from __future__ import annotations
 
 import argparse

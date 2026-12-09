@@ -18,6 +18,18 @@ from server import create_server
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 RESULTS_DIR = PROJECT_ROOT / "results"
 
+# 逐局结果在 git 中被忽略，只有本机完整跑过实验时才存在；缺失时跳过依赖它们的用例。
+RAW_RESULTS_REQUIRED = [
+    ("abc18_qwen35_9b_20261202", "full_memory"),
+    ("ablate30_qwen35_9b_20261202", "full_memory"),
+    ("c2_consolidation_models134_qwen3_8b_20261203", "full_memory_8b_self_rules"),
+    ("multi_agent134_qwen3_8b_20261202", "single_agent_18"),
+]
+requires_raw_results = unittest.skipUnless(
+    all((RESULTS_DIR / "alfworld" / exp / cfg).is_dir() for exp, cfg in RAW_RESULTS_REQUIRED),
+    "需要 git 忽略的逐局结果（results/alfworld/<实验>/<配置>/），干净克隆中跳过",
+)
+
 
 class DashboardDataLoaderTests(unittest.TestCase):
     @classmethod
@@ -37,6 +49,7 @@ class DashboardDataLoaderTests(unittest.TestCase):
         gsm_ids = {r["id"] for r in data["gsm8k"]}
         self.assertIn("local_20261202_list", gsm_ids)
 
+    @requires_raw_results
     def test_abc18_overview_metrics(self) -> None:
         ov = self.loader.load_alfworld_overview("abc18_qwen35_9b_20261202")
         by_cfg = {c["config"]: c for c in ov["configs"]}
@@ -46,6 +59,7 @@ class DashboardDataLoaderTests(unittest.TestCase):
         self.assertAlmostEqual(by_cfg["full_memory"]["steps_all"], 19.1, places=1)
         self.assertEqual(len(by_cfg["full_memory"]["stream_curve"]), 18)
 
+    @requires_raw_results
     def test_abc18_memory_strips_embeddings_and_matches_counts(self) -> None:
         mem = self.loader.load_memory_and_consolidation("abc18_qwen35_9b_20261202", "full_memory")
         self.assertTrue(mem["available"])
@@ -87,6 +101,7 @@ class DashboardDataLoaderTests(unittest.TestCase):
         self.assertEqual(passed[0]["without_total_steps"], 94)
         self.assertEqual(passed[0]["with_total_steps"], 36)
 
+    @requires_raw_results
     def test_ablate30_and_c2_and_partial_dirs_load_safely(self) -> None:
         ab_ov = self.loader.load_alfworld_overview("ablate30_qwen35_9b_20261202")
         self.assertEqual(len(ab_ov["configs"]), 5)
@@ -114,6 +129,7 @@ class DashboardDataLoaderTests(unittest.TestCase):
             partial_mem = partial_loader.load_memory_and_consolidation("partial_tmp", "full_memory")
             self.assertFalse(partial_mem["available"])
 
+    @requires_raw_results
     def test_replay_extracts_step1_memory_prompts(self) -> None:
         eps = self.loader.list_episodes("abc18_qwen35_9b_20261202")
         test_eps = [e for e in eps["episodes"] if e["phase"] == "test"]
@@ -156,6 +172,7 @@ class DashboardDataLoaderTests(unittest.TestCase):
             self.assertIn("synth_full", synth_by_id)
             self.assertEqual(synth_by_id["synth_full"]["checkpoints"], [0, 30])
 
+    @requires_raw_results
     def test_stage_costs_four_phase_breakdown(self) -> None:
         sc = self.loader.load_stage_costs("abc18_qwen35_9b_20261202", "full_memory")
         by_key = {s["key"]: s for s in sc["stages"]}
@@ -167,6 +184,7 @@ class DashboardDataLoaderTests(unittest.TestCase):
         self.assertGreater(sc["amortization"]["tokens_saved_per_task"], 0)
         self.assertIsNotNone(sc["amortization"]["break_even_test_tasks"])
 
+    @requires_raw_results
     def test_multi_agent134_arms_and_extensions_discovery(self) -> None:
         ma_ov = self.loader.load_alfworld_overview("multi_agent134_qwen3_8b_20261202")
         cfg_names = [c["config"] for c in ma_ov["configs"]]
@@ -203,6 +221,7 @@ class DashboardHttpServerTests(unittest.TestCase):
             self.assertEqual(resp.status, 200)
             return json.loads(resp.read().decode("utf-8"))
 
+    @requires_raw_results
     def test_static_and_api_routes(self) -> None:
         for asset in ("/", "/static/styles.css", "/static/i18n.js", "/static/charts.js", "/static/graph.js", "/static/app.js"):
             with urlopen(f"http://127.0.0.1:{self.port}{asset}", timeout=5) as resp:

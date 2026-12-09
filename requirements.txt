@@ -1,5 +1,5 @@
-# Python 3.10+
-numpy
-matplotlib
-pytest                  # A 的函数式测试及 B/C 的 unittest 测试
-alfworld==0.4.2          # ALFWorld 运行环境（macOS 安装见 README）
+# Python 3.10+（测试环境：Python 3.12.15）
+numpy==2.5.4
+matplotlib==3.11.2
+pytest==9.1.1           # A 的函数式测试及 B/C 的 unittest 测试
+alfworld==0.4.2         # ALFWorld 运行环境（macOS 安装见 README）

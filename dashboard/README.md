@@ -1,10 +1,10 @@
-# Memory Agent Observatory (Extra 3 Dashboard)
+# Memory Agent Observatory
 
 Interactive, zero-dependency visualization and analysis dashboard for the **Graph Memory & Consolidation Agent**.
 
 ## Quick Launch
 
-Run from `Data_Structure_Memory_Agent_integration/` using the project virtual environment:
+Run from the repository root using the project virtual environment:
 
 ```bash
 .venv/bin/python dashboard/server.py --port 8765
@@ -33,7 +33,7 @@ Then open: `http://127.0.0.1:8765`
    - Side-by-side trajectory comparison between any two configurations
    - Step-1 injected `[Rules]`, `[Similar past tasks]`, and `[Hints]` extracted from `llm_calls_*.jsonl`
    - Synchronized step scrubber & playback controls
-5. **Extensions (Extra 1 & Extra 2 Auto-Discovery)**:
+5. **Extensions (LSH and multi-agent auto-discovery)**:
    - Automatically discovers any `*lsh*.json`, `*multi_agent*.json`, or `*conflict*.json` placed under `results/` (depth ≤ 3).
 
 ## Isolation Guarantee

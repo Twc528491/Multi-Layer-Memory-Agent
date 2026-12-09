@@ -105,40 +105,6 @@ ALFWORLD_REFLECT_SYSTEM = (
 # 输出里没有 "Action:"（多半是 Think 写太长被截断）时补问一次
 ALFWORLD_ACTION_ONLY = "Reply with only one line: \"Action: <command>\", using a command from the list."
 
-# Task-understanding pilot. Reuse only household/task constraints, not the conflicting
-# Think/Action response-format instruction used by condition A.
-ALFWORLD_TASK_MEMORY_SYSTEM = ALFWORLD_ACTION_RULES + (
-    "\n\nReturn only one JSON object in this exact shape, with no markdown, Think text, "
-    "Action prefix, or other surrounding text:\n"
-    "{\"goal\":\"...\",\"subgoals\":[\"...\"],"
-    "\"current_subgoal\":\"...\",\"facts\":{},\"unknowns\":[\"...\"],"
-    "\"action\":\"...\"}\n"
-    "Types: goal, current_subgoal, action and each unknown are strings; subgoals is an ordered "
-    "array of strings; facts is an object mapping a short fact name to an object with a string "
-    "value and integer evidence_step."
-    "The first decision must set the goal, ordered subgoals, active current_subgoal, tracked "
-    "facts and unknowns; every later decision updates that same state and chooses its action "
-    "in this one response. Facts must be based only on task instructions or environment "
-    "feedback already shown. Never record an attempted action as successful before feedback "
-    "confirms it. The initial observation has index 0; each later environment response "
-    "increments the index. Every evidence_step must be no greater than the current observation "
-    "index. Keep uncertain information in unknowns, and keep the complete JSON within "
-    "1200 characters. Choose exactly one command from the available list per turn."
-)
-
-ALFWORLD_REVISION_SYSTEM = (
-    "You maintain a short task plan for a text-based household agent that appears stuck. "
-    "Use only the task instructions and environment feedback already shown. Never turn an "
-    "attempted action into a fact until its feedback confirms it. The initial observation is "
-    "step 0; cite only evidence steps no greater than the current observation step. Return "
-    "only one JSON object with keys missing_information (string), goal (string), subgoals "
-    "(ordered string array), current_subgoal (one listed string), facts (object mapping short "
-    "names to objects with string value and integer evidence_step), and unknowns (string array). "
-    "Include the ordered plan and next active subgoal. Do not choose an environment action. "
-    "Keep the complete JSON under 1200 characters and every string concise; add no markdown or "
-    "surrounding text."
-)
-
 _SKIP_IN_SUMMARY = {"look", "inventory", "help"}
 
 
@@ -166,29 +132,6 @@ def alfworld_current(goal: str, room: str, obs: str, admissible: Sequence[str]) 
     commands = "\n".join(f"- {c}" for c in admissible)
     return (f"Your task is to: {goal}\n{room}\n\nCurrent observation: {obs}\n\n"
             f"Available commands:\n{commands}")
-
-
-def alfworld_task_memory_messages(goal: str, room: str, obs: str, admissible: Sequence[str],
-                                 memory: str, history: Sequence[str],
-                                 observation_step: int) -> list[dict]:
-    current = (alfworld_current(goal, room, obs, admissible)
-               + f"\n\nCurrent observation evidence_step: {observation_step}")
-    return build_messages(ALFWORLD_TASK_MEMORY_SYSTEM, current, history=history, working=memory,
-                          experience_fmt=format_trajectory)
-
-
-def alfworld_revision_messages(goal: str, room: str, obs: str, admissible: Sequence[str],
-                               memory: str, history: Sequence[str], observation_step: int,
-                               trigger_reasons: Sequence[str], trigger_action: str | None,
-                               trigger_obs: str | None) -> list[dict]:
-    current = (alfworld_current(goal, room, obs, admissible)
-               + f"\n\nCurrent observation evidence_step: {observation_step}\n"
-               + f"Revision trigger: {', '.join(trigger_reasons)}\n")
-    if trigger_action is not None:
-        current += f"Repeated action: {trigger_action}\nRepeated feedback: {trigger_obs or ''}\n"
-    current += "Return the revised task memory only; the next decision will choose an action."
-    return build_messages(ALFWORLD_REVISION_SYSTEM, current, history=history, working=memory,
-                          experience_fmt=format_trajectory)
 
 
 def alfworld_history_line(action: str, obs: str) -> str:

@@ -81,7 +81,7 @@ USE_GRAPH_HOP = True
 USE_TRIE = True
 WORKING_MEMORY = ""            # ALFWorld 工作记忆："" 不用，"alfworld" 位置表，"generic" 通用版；确认后再定默认值
 
-# ---------- LSH 向量索引开关（Extra 1） ----------
+# ---------- LSH 向量索引开关 ----------
 USE_LSH = False                # 默认关闭以保持向后兼容；开启后用 CosineLSH 替代暴力 CosineKNN
 LSH_NUM_TABLES = 16            # 哈希表数量 L
 LSH_HASH_BITS = 10             # 每张表超平面位数 b（每表 2^b = 1024 桶）

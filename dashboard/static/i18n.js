@@ -138,8 +138,8 @@ window.I18N = (() => {
       similar_tasks: "相似历史任务 ({n})",
 
       // Tab 5 Extensions
-      ext_lsh_btn: "Extra 1 · CosineLSH 近似检索",
-      ext_ma_btn: "Extra 2 · 多 Agent 共享与共识",
+      ext_lsh_btn: "CosineLSH 近似检索",
+      ext_ma_btn: "多 Agent 共享与共识",
       lsh_scale_title: "规模扩展延迟：CosineKNN vs CosineLSH",
       lsh_scale_sub: "N=1k..20k (dim=4096, k=6) 平均查询延迟、加速比与 Recall@6",
       lsh_tradeoff_title: "加速比 vs Recall@6 权衡散点图",
@@ -283,8 +283,8 @@ window.I18N = (() => {
       graph_hints: "Graph Hints ({n})",
       similar_tasks: "Similar Past Tasks ({n})",
 
-      ext_lsh_btn: "Extra 1 · CosineLSH Retrieval",
-      ext_ma_btn: "Extra 2 · Multi-Agent Sharing & Consensus",
+      ext_lsh_btn: "CosineLSH Retrieval",
+      ext_ma_btn: "Multi-Agent Sharing & Consensus",
       lsh_scale_title: "Scale Latency: CosineKNN vs CosineLSH",
       lsh_scale_sub: "Mean query latency (ms), speedup, and Recall@6 across N=1k..20k (dim=4096)",
       lsh_tradeoff_title: "Speedup vs Recall@6 Tradeoff",

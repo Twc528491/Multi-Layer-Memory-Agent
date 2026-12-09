@@ -14,8 +14,8 @@
 | **Finding 1: C1 Architecture Ablation** | `fig1_c1_architecture_ablation.png` | Removing the knowledge graph drops success from `62.7%` to `50.7%` (`p = 0.007`), proving the graph is the decisive structural component |
 | **Finding 2: C2 Consolidation Alignment** | `fig2_c2_consolidation_alignment.png` | Rule usefulness depends on executor alignment: `Qwen3-8B` self-consolidated rules (4 rules) reach `67.2%` (`+17.2 pp, p = 0.001`) |
 | **Finding 3: C5 + C6 Scaling & Transfer** | `fig3_c5_c6_cross_scale_transfer.png` + `fig4_per_task_type_heatmap.png` | Same-gen scaling holds (`9B 78.4% > 4B 68.7%, p = 0.0072`); cross-model memory + DS rules lift `4B` by `+32.1 pp` to `71.6%` |
-| **Extra 1: Cosine LSH (C3)** | `fig5_c3_lsh_benchmark.png` | Up to `3.25×` speedup at `N=10k, dim=4096` (`99.5%–99.8%` Recall@6); `134/134` identical retrieved demos end-to-end (`p = 1.000`) |
-| **Extra 2: Multi-Agent & Consensus (C4)** | `fig6_c4_multi_agent_consensus.png` | `3×6` parallel collection achieves `3.19×` speedup and restores `100%` coverage; Empirical Arbitration restores minority truth to `100%` in 6 rounds |
+| **Cosine LSH (C3)** | `fig5_c3_lsh_benchmark.png` | Up to `3.25×` speedup at `N=10k, dim=4096` (`99.5%–99.8%` Recall@6); `134/134` identical retrieved demos end-to-end (`p = 1.000`) |
+| **Multi-Agent & Consensus (C4)** | `fig6_c4_multi_agent_consensus.png` | `3×6` parallel collection achieves `3.19×` speedup and restores `100%` coverage; Empirical Arbitration restores minority truth to `100%` in 6 rounds |
 | **Live Demo (60s)** | Observatory Dashboard (`http://127.0.0.1:8765`) | Overview table, synchronized bare-vs-memory trajectory replay + graph view, LSH & Multi-Agent extension panels |
 
 ---
@@ -83,7 +83,7 @@
 
 ---
 
-## 4. Extra 1 (C3): Cosine LSH Scaling & End-to-End Parity
+## 4. LSH (C3): Cosine LSH Scaling & End-to-End Parity
 
 ### Table 4.1 High-Dimensional Scaling Benchmark (`dim = 4096`, `k = 6`, `16T × 10b + Multi-Probe`)
 
@@ -109,7 +109,7 @@
 
 ---
 
-## 5. Extra 2 (C4): Multi-Agent Parallel Sharing & Conflict Resolution
+## 5. Multi-Agent (C4): Multi-Agent Parallel Sharing & Conflict Resolution
 
 ### Table 5.1 Real ALFWorld Collection & Test Performance (`multi_agent134_qwen3_8b_20261202`, `Qwen3-8B`, N = 134)
 
