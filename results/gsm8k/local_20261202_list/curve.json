@@ -1,0 +1,29 @@
+[
+  {
+    "config": "list_memory",
+    "model": "ollama:qwen3.5-0.8b-q8-local:latest",
+    "phase": "test",
+    "checkpoint": 0,
+    "n": 50,
+    "accuracy": 0.46,
+    "ci95": 0.1381
+  },
+  {
+    "config": "list_memory",
+    "model": "ollama:qwen3.5-0.8b-q8-local:latest",
+    "phase": "test",
+    "checkpoint": 30,
+    "n": 50,
+    "accuracy": 0.56,
+    "ci95": 0.1376
+  },
+  {
+    "config": "list_memory",
+    "model": "ollama:qwen3.5-0.8b-q8-local:latest",
+    "phase": "test",
+    "checkpoint": 60,
+    "n": 50,
+    "accuracy": 0.52,
+    "ci95": 0.1385
+  }
+]

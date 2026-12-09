@@ -59,7 +59,7 @@ Oct 8, 2026 · @Alan
 
 **可复现性**：温度设为 0；固定模型版本和量化方式，并记录在实验日志里。本地模型优先，因为 API 模型可能被厂商悄悄更新；使用云端模型时固定一家服务商，记录服务商和模型名。温度为 0 也不一定完全可复现，需要在试跑中实测，不一致时多跑几次取平均。
 
-### 2.4 第 1 周试跑（C 负责，结果决定后续方案）&#32;
+### 2.4 第 1 周试跑（C 负责，结果决定后续方案）
 
 | 试跑 | 做法 | 决策规则 |
 | --- | --- | --- |
@@ -78,11 +78,11 @@ Agent 只调用 MemorySystem。一个任务进行中的尝试或动作先放在�
 **每个任务的处理流程**：
 
 1. **取任务**：环境给出题目或 ALFWorld 任务，计算 embedding，判断任务类型，提取关键词
-2. **检索**：`MemorySystem.retrieve()` 合并四路结果——哈希表中同类型的经验、kNN 找到的相似经验、Trie 按关键词召回的经验、图上 1 跳得到的规则和位置提示
+2. **检索**：`MemorySystem.retrieve()` 合并四路结果——哈希表中同类型的经验、kNN 找到的相似经验、Trie 按关键词召回的经验、图上 1 跳得到的规则和位置提示；经验阶段同时记下本任务命中了哪些条目
 3. **作答**：按 5.3 的结构拼好提示词交给 LLM；GSM8K 一次给出答案，ALFWorld 逐步给出动作，每次尝试或每一步都压入栈
 4. **判定**：环境判断对错或成败；经验阶段做错时写反思，GSM8K 还会重做
-5. **存入**：任务结束，栈内全部出栈，整理成一条经验写入长期记忆；测试阶段跳过这一步
-6. **巩固**：每处理 50 个任务调用一次 `consolidate()`
+5. **存入**：任务结束，栈内全部出栈，整理成一条经验写入长期记忆，并按本任务的结果更新被命中条目的 relevance 和 access\_count（4.1）；测试阶段跳过这一步
+6. **巩固**：每处理 50 个任务调用一次 `consolidate()`，传入 C 提供的规则验证函数（4.7）
 
 ## 4. 数据结构设计
 
@@ -97,15 +97,16 @@ Agent 只调用 MemorySystem。一个任务进行中的尝试或动作先放在�
 | `entry_id` | int | 全局唯一 |
 | `kind` | str | `experience` 或 `rule` |
 | `env` | str | `gsm8k` 或 `alfworld` |
+| `task_id` | str | 数据集中的任务编号，规则验证时用它重做来源题目（4.7）；规则条目为空 |
 | `task_text` | str | 题目或任务描述（即 context） |
 | `task_type` | str | 题型或任务类型，用作哈希表的 key（4.3） |
 | `embedding` | list\[float\] | `task_text` 的 384 维向量，已归一化 |
 | `content` | str | 解题过程、动作轨迹或规则文本（即 action） |
 | `outcome` | float | 结果，范围 −1 到 +1，规则见第 5 节；规则条目取来源经验的平均值 |
 | `reflection` | str | 失败后 LLM 写的一句话反思，可以为空 |
-| `relevance` | float | 初始 1.0；经验阶段被检索后，所在任务成功 +0.1、失败 −0.05；每次巩固 × 0.95 |
+| `relevance` | float | 初始 1.0；经验阶段被检索命中后，由 `end_task` 按所在任务的结果更新：outcome > 0 时 +0.1，否则 −0.05；每次巩固 × 0.95。测试阶段和规则验证时不更新 |
 | `keywords` | list\[str\] | 供 Trie 检索 |
-| `access_count` | int | 被检索命中的次数 |
+| `access_count` | int | 经验阶段被检索命中的次数，与 relevance 一起在 `end_task` 中更新 |
 | `source_ids` | list\[int\] | 规则由哪些经验总结而来；经验为空 |
 | `created_at` | int | 写入时是第几个任务 |
 
@@ -168,13 +169,13 @@ Base 版本用暴力余弦 kNN：embedding 已归一化，用 numpy 一次矩阵
 \text{importance} = \text{relevance} \times (0.2 + |\text{outcome}|) \times \left(1 + \ln(1 + \text{access\_count})\right)
 ```
 
-每处理 50 个任务执行一次巩固：
+每处理 50 个任务执行一次巩固。Consolidator 不直接改动 A 的内部结构：读取条目用 `MemorySystem` 的只读接口（`entries`、`keys`、`entries_by_key`、`get`），修改一律通过 `merge`、`add_rule`、`decay_relevance`、`remove` 完成（6.2）。
 
-1. **合并去重**：同一 key 下余弦相似度 ≥ 0.97 且结果相同的经验合并为一条
-2. **总结规则**：从大顶堆中取出优先级最高的至多 5 个类别（每个类别至少积累了 3 条新经验），交给**被测模型自己**总结成一条不超过两句话的规则。提示词中同时给出成功和失败的经验，让模型对比差在哪里，并带上 TaskEnv 提供的环境描述（见 6.1）
-3. **验证规则**：新规则先在它的来源题目上重做一遍；加上规则后做对的题反而变少，就丢弃。通过的规则作为新条目写入，并建立 `derived_from` 边
-4. **剪枝**：用小顶堆找出重要性最低的经验删除，保留前 80%，总数上限 3000 条；规则只在 relevance < 0.3 时删除，也就是"用了就失败"的规则
-5. **同步删除**：被删除的条目要同时从哈希表、图、Trie 和相似检索索引中移除
+1. **合并去重**：同一 key 下余弦相似度 ≥ 0.97 且结果相同的经验合并为一条：保留重要性最高的一条，access\_count 相加，被合并条目的边转接到保留的条目上（`merge`）
+2. **总结规则**：从大顶堆中取出优先级最高的至多 5 个类别（每个类别至少积累了 3 条新经验），交给**被测模型自己**（即构造 `MemorySystem` 时注入的 summarizer）总结成一条不超过两句话的规则。提示词中同时给出成功和失败的经验，让模型对比差在哪里，并带上 TaskEnv 提供的环境描述（见 6.1）
+3. **验证规则**：新规则交给 C 提供的 `validator(rule_text, sources) -> bool` 验证。C 的实现按来源经验的 `task_id` 重做来源题目（至多 `VALIDATE_MAX_TASKS` = 5 道），每道题带规则、不带规则各做一次，都以 `learn=False` 运行，不写入记忆；带规则做对的题数少于不带规则时返回 False，规则丢弃。通过的规则用 `add_rule` 写入，并建立 `derived_from` 边。B 只负责调用 validator 和统计，怎么重做题目由 C 决定，所以 B 的代码与环境无关
+4. **剪枝**：先把所有条目的 relevance × 0.95（`decay_relevance`），再按最新分数用小顶堆找出重要性最低的经验删除，保留前 80%，总数上限 3000 条；规则只在 relevance < 0.3 时删除，也就是"用了就失败"的规则
+5. **同步删除**：被删除的条目通过 `remove` 同时从哈希表、图、Trie 和相似检索索引中移除
 6. **报告**：输出 ConsolidationReport，包括合并数、新增规则数、被验证淘汰的规则数、剪除数，以及巩固前后的数量
 
 ## 5. 两个环境中的经验循环
@@ -236,6 +237,7 @@ A 和 B 写的是与任务无关的通用记忆组件，只处理字符串（任
 | 结果怎么打分 | Agent 按第 5 节计算 | −1 到 +1 的数 `outcome` |
 | 概念之间的关系（如物品在哪里） | `TaskEnv.relations()` | Agent 调用 `add_relation(a, b, 关系名)` |
 | 环境背景 | `TaskEnv.describe()` | 一句话描述，B 写进"总结规则"的提示词 |
+| 规则验证（重做来源题目） | `MemoryAgent.validate_rule` | 函数 `validator(rule_text, sources) -> bool`，B 在巩固时调用（4.7） |
 
 判断标准很简单：两个环境都用得上的功能放进记忆系统，只有一个环境用得上的交给 C。"通用"不等于"过度抽象"，不需要设计插件框架，只要不把某个环境的逻辑写死即可。这样接入第三个环境（如附录的直升机）时，A、B 的代码一行都不用改；A、B 也不必等 C 的环境完成，可以先用手工编造的假数据开发和测试。
 
@@ -279,7 +281,7 @@ llm-memory-agent/
 # ===== C：envs/、llm/ =====
 class TaskEnv:
     def describe(self) -> str                 # 一句话环境描述，如"小学数学应用题"
-    def reset(self, task_id) -> Task          # Task: text, task_type, keywords, meta
+    def reset(self, task_id) -> Task          # Task: task_id, text, task_type, keywords, meta
     def step(self, action) -> StepResult      # obs, done, success, admissible_actions
     def check(self, answer) -> bool           # 仅 GSM8K：和标准答案比对
     def relations(self) -> list[tuple]        # 本任务发现的概念关系 (a, b, 关系名)；没有就返回空列表
@@ -293,25 +295,42 @@ class CosineKNN:     # insert(entry) / remove(entry_id) / knn(vec, k) -> list[(e
 class Trie:          # insert(word, entry_id) / remove(word, entry_id)
                      # search(word) -> set[int] / prefix_search(prefix) -> set[int]
 class Consolidator:  # importance(entry) -> float
-                     # run(system, iteration, summarizer: LLMClient, env_desc: str) -> ConsolidationReport
+                     # run(system, iteration, summarizer: LLMClient, env_desc: str,
+                     #     validator) -> ConsolidationReport
+                     # validator(rule_text: str, sources: list[MemoryEntry]) -> bool，由 C 提供（4.7）
 
 # ===== A：memory/system.py（Agent 只调用这一层）=====
 class MemorySystem:
-    def begin_task(self, task) -> None        # 清空工作栈，记录当前任务
+    def __init__(self, embedder, summarizer: LLMClient, cfg=config)
+                                              # summarizer 用于巩固时总结规则；kNN、Trie、Consolidator 在内部创建
+    def begin_task(self, task) -> None        # 清空工作栈和本任务的命中记录，记录当前任务
     def push(self, item) -> None              # 压入一项：GSM8K 的一次尝试，或 ALFWorld 的一步
     def end_task(self, outcome, content, reflection=None) -> MemoryEntry
-                                              # 整体出栈，写入哈希表、图、索引
+                                              # 整体出栈，写入哈希表、图、索引；
+                                              # 更新本任务命中条目的 relevance 和 access_count（4.1）
     def add_relation(self, a, b, name) -> None  # 概念关系边，重复写入时权重 +1
-    def retrieve(self, task, k=3) -> Retrieval  # experiences, rules, hints（4.4、5.3）
+    def retrieve(self, task, k=3) -> Retrieval  # experiences, rules, hints（4.4、5.3）；
+                                              # 经验阶段且在 begin_task 与 end_task 之间时记下命中的 entry_id
     def search_keyword(self, word, prefix=False) -> list[MemoryEntry]
-    def consolidate(self, iteration, env_desc) -> ConsolidationReport
+    def consolidate(self, iteration, env_desc, validator) -> ConsolidationReport
     def remove(self, entry_id) -> None        # 从所有结构中同步删除
     def size(self) -> dict                    # {"experiences": .., "rules": .., "keys": ..}
     def export_graph(self) -> dict            # 供仪表盘使用
     def freeze(self, on=True) -> None         # 测试阶段只读
 
+    # —— 供 Consolidator 使用；返回的条目只读，修改一律通过下面的方法 ——
+    def get(self, entry_id) -> MemoryEntry
+    def entries(self, kind=None) -> list[MemoryEntry]  # kind 可选 experience / rule
+    def keys(self) -> list[str]               # 哈希表中的全部 key
+    def entries_by_key(self, key) -> list[MemoryEntry]
+    def merge(self, keep_id, drop_ids) -> None  # 合并重复经验：access_count 相加，边转接到 keep_id，删除 drop_ids
+    def add_rule(self, text, task_type, source_ids) -> MemoryEntry
+                                              # 写入规则条目，outcome 取来源平均值，建立 derived_from 边
+    def decay_relevance(self, factor) -> None # 全部条目 relevance × factor
+
 # ===== C：agent/、experiments/ =====
 class MemoryAgent:    # solve(task, learn=True) -> TaskResult
+                      # validate_rule(rule_text, sources) -> bool   作为 validator 传给 consolidate（4.7）
 class MetricsTracker: # log_task(result) / log_consolidation(report) / export(out_dir)
 ```
 
@@ -333,7 +352,8 @@ C 第 1 周先交付试跑结果和可运行的 GSM8K 环境，A、B 就能拿�
 - [ ] WorkingStack 及测试
 - [ ] EpisodicTable：两种 key 规则（含 ALFWorld 粗细两级 key），及测试
 - [ ] MemoryGraph：三类节点、五类边、通用的 add\_relation、1 跳联想检索、导出，及测试
-- [ ] MemorySystem：`begin_task`、`push`、`end_task`、`retrieve` 的四路组合检索、`freeze`
+- [ ] MemorySystem：`begin_task`、`push`、`end_task`（含 relevance 和 access\_count 更新）、`retrieve` 的四路组合检索、`freeze`
+- [ ] MemorySystem 中供巩固使用的接口：只读的 `get`、`entries`、`keys`、`entries_by_key`，以及 `merge`、`add_rule`、`decay_relevance`
 
 **B：检索与巩固**
 
@@ -341,14 +361,14 @@ C 第 1 周先交付试跑结果和可运行的 GSM8K 环境，A、B 就能拿�
 - [ ] CosineKNN 及测试
 - [ ] Trie 及测试，并接入 `retrieve` 作为第四路关键词召回
 - [ ] Consolidator：importance、合并去重、剪枝、同步删除，以及用堆挑选要总结的类别
-- [ ] 规则总结与规则验证的提示词和流程
+- [ ] 规则总结的提示词和流程；通过 validator 回调验证规则并统计淘汰数
 
 **C：环境、Agent 与实验**
 
 - [ ] 第 1 周试跑（2.4），给出模型选择和 ALFWorld 是否进入主线的结论
 - [ ] LLMClient：本地 Ollama 与云端 API（Qwen、DeepSeek）统一封装、调用日志
 - [ ] GSM8KEnv：题目加载、答案解析与判分、题型分类、关键词提取、环境描述
-- [ ] MemoryAgent：GSM8K 反思重做闭环（5.1）、提示词模板（5.3）
+- [ ] MemoryAgent：GSM8K 反思重做闭环（5.1）、提示词模板（5.3）、规则验证 `validate_rule`（4.7）
 - [ ] 前置实验 P1：检索数量 k 的敏感性（8.2）
 - [ ] 对照组 Agent：无记忆、固定例题
 - [ ] ALFWorldEnv（含 relations() 上报物品位置）与多步闭环（5.2）

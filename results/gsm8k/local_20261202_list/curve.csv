@@ -1,0 +1,4 @@
+config,model,phase,checkpoint,n,accuracy,ci95
+list_memory,ollama:qwen3.5-0.8b-q8-local:latest,test,0,50,0.46,0.1381
+list_memory,ollama:qwen3.5-0.8b-q8-local:latest,test,30,50,0.56,0.1376
+list_memory,ollama:qwen3.5-0.8b-q8-local:latest,test,60,50,0.52,0.1385

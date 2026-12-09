@@ -6,3 +6,33 @@
 .Spotlight-V100/
 .Trashes/
 __MACOSX/
+
+# Python 与本地环境
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+data/
+.env
+.env.*
+!.env.example
+
+# 实验结果：只入库汇总文件（summary、run、conclusion、multi_agent 汇总、benchmark JSON），约 0.24 MB。
+# 逐局原始文件（按哈希命名的局 JSON、llm_calls、episodes.jsonl、checkpoint.json、tasks.csv 等）
+# 只保存在本地，约 750 MB。dashboard 读取这些文件；克隆后缺少它们，依赖它们的测试会跳过。
+results/**
+!results/
+!results/*.json
+!results/*.md
+!results/alfworld/
+!results/alfworld/*/
+!results/alfworld/*/summary.json
+!results/alfworld/*/summary.md
+!results/alfworld/*/run.json
+!results/alfworld/*/conclusion.md
+!results/alfworld/*/multi_agent_summary.json
+!results/gsm8k/
+!results/gsm8k/*/
+!results/gsm8k/*/curve.json
+!results/gsm8k/*/curve.csv
+!results/gsm8k/*/run.json

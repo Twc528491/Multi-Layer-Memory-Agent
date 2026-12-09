@@ -1,0 +1,110 @@
+[
+  {
+    "config": "no_demo",
+    "n": 134,
+    "success": 0.3955,
+    "ci95": 0.0828,
+    "steps_all": 38.4,
+    "steps_success": 20.6,
+    "invalid_rate": 0.09,
+    "repeat_rate": 0.517,
+    "covered": 0.0,
+    "errors": 0,
+    "by_type": {
+      "clean": "9/31",
+      "cool": "9/21",
+      "heat": "4/23",
+      "look": "6/18",
+      "pick": "22/24",
+      "pick_two": "3/17"
+    },
+    "failures": {
+      "found_not_taken": 13,
+      "target_not_found": 23,
+      "wrong_procedure": 40,
+      "invalid_actions": 5
+    },
+    "stream_success": null
+  },
+  {
+    "config": "full_memory_4b_self",
+    "n": 134,
+    "success": 0.6045,
+    "ci95": 0.0828,
+    "steps_all": 30.4,
+    "steps_success": 17.6,
+    "invalid_rate": 0.108,
+    "repeat_rate": 0.524,
+    "covered": 0.769,
+    "errors": 0,
+    "by_type": {
+      "clean": "16/31",
+      "cool": "20/21",
+      "heat": "14/23",
+      "look": "6/18",
+      "pick": "22/24",
+      "pick_two": "3/17"
+    },
+    "failures": {
+      "found_not_taken": 8,
+      "target_not_found": 11,
+      "wrong_procedure": 31,
+      "invalid_actions": 3
+    },
+    "stream_success": "8/18"
+  },
+  {
+    "config": "full_memory_9b_bank",
+    "n": 134,
+    "success": 0.6866,
+    "ci95": 0.0785,
+    "steps_all": 27.1,
+    "steps_success": 16.6,
+    "invalid_rate": 0.117,
+    "repeat_rate": 0.465,
+    "covered": 1.0,
+    "errors": 0,
+    "by_type": {
+      "clean": "18/31",
+      "cool": "17/21",
+      "heat": "19/23",
+      "look": "13/18",
+      "pick": "23/24",
+      "pick_two": "2/17"
+    },
+    "failures": {
+      "wrong_procedure": 26,
+      "found_not_taken": 6,
+      "target_not_found": 7,
+      "invalid_actions": 3
+    },
+    "stream_success": null
+  },
+  {
+    "config": "full_memory_official_ds_rules",
+    "n": 134,
+    "success": 0.7164,
+    "ci95": 0.0763,
+    "steps_all": 26.4,
+    "steps_success": 17.1,
+    "invalid_rate": 0.111,
+    "repeat_rate": 0.454,
+    "covered": 1.0,
+    "errors": 0,
+    "by_type": {
+      "clean": "19/31",
+      "cool": "19/21",
+      "heat": "19/23",
+      "look": "13/18",
+      "pick": "22/24",
+      "pick_two": "4/17"
+    },
+    "failures": {
+      "wrong_procedure": 24,
+      "found_not_taken": 4,
+      "invalid_actions": 3,
+      "target_not_found": 7
+    },
+    "stream_success": null
+  }
+]

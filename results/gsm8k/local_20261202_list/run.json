@@ -1,0 +1,23 @@
+{
+  "config": "list_memory",
+  "model": "qwen3.5-0.8b-q8-local:latest",
+  "provider": "ollama",
+  "stream": 60,
+  "test": 50,
+  "eval_every": 30,
+  "seed": 0,
+  "final_full": false,
+  "no_reflection": false,
+  "out": "results/gsm8k/local_20261202_list",
+  "started": "2026-12-02T14:31:14.443334",
+  "stream_size": 60,
+  "test_size": 50,
+  "finished": "2026-12-02T15:18:19.849725",
+  "seconds": 2825,
+  "llm_usage": {
+    "calls": 376,
+    "prompt_tokens": 301071,
+    "completion_tokens": 107831,
+    "seconds": 2823.9950847401633
+  }
+}

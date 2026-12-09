@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Memory Agent Observatory · Visualization &amp; Analysis</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="20" height="20" fill="none">
+            <circle cx="7" cy="8" r="2.7" fill="currentColor" opacity="0.9"/>
+            <circle cx="21" cy="7" r="2.7" fill="#10b981"/>
+            <circle cx="14" cy="20" r="3" fill="#f59e0b"/>
+            <path d="M9.6 9.5L12.5 17.2M18.6 9.2L15.6 17.2M10 7.7L18 7.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity="0.65"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title" data-i18n="brand_title">记忆智能体观测台</div>
+          <div class="brand-sub" data-i18n="brand_sub">图记忆 · 巩固与回放门禁 · 多智能体消融分析</div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="control-group">
+          <label for="experimentSelect" class="control-label" data-i18n="run_label">实验</label>
+          <select id="experimentSelect" class="select-input"></select>
+          <span id="experimentStatusBadge" class="status-pill">--</span>
+        </div>
+
+        <label class="toggle-chip" title="Auto-refresh every 15s">
+          <input type="checkbox" id="autoRefreshToggle" />
+          <span data-i18n="auto_15s">15秒自动刷新</span>
+        </label>
+
+        <button id="refreshBtn" class="btn btn-sm" title="Reload results from disk">
+          <span>↻</span> <span data-i18n="refresh">刷新</span>
+        </button>
+
+        <div class="segmented" id="langSwitch" title="切换中英文 / Switch Language">
+          <button class="seg-btn active" data-lang="zh">中</button>
+          <button class="seg-btn" data-lang="en">EN</button>
+        </div>
+
+        <button id="themeToggleBtn" class="btn btn-sm" title="Switch Dark / Light theme">
+          <span id="themeToggleIcon">☀</span>
+        </button>
+      </div>
+    </header>
+
+    <nav class="tab-nav" role="tablist">
+      <button class="tab-btn active" data-tab="performance" role="tab" data-i18n="tab_perf">性能与消融</button>
+      <button class="tab-btn" data-tab="graph" role="tab" data-i18n="tab_graph">记忆图谱浏览器</button>
+      <button class="tab-btn" data-tab="consolidation" role="tab" data-i18n="tab_consolidation">巩固与门禁成本</button>
+      <button class="tab-btn" data-tab="replay" role="tab" data-i18n="tab_replay">同题轨迹回放</button>
+      <button class="tab-btn" data-tab="extensions" role="tab">
+        <span data-i18n="tab_extensions">扩展专页 (LSH / 多Agent)</span>
+        <span id="extCountBadge" class="mini-badge">0</span>
+      </button>
+    </nav>
+
+    <main class="main-content">
+      <!-- TAB 1: PERFORMANCE & ABLATION -->
+      <section id="tab-performance" class="tab-panel active">
+        <div id="perfKpiGrid" class="kpi-grid"></div>
+
+        <div class="grid-2">
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="perf_succ_title">测试成功率 (95% 置信区间)</h2>
+                <p class="card-subtitle" data-i18n="perf_succ_sub">各消融配置在测试集上的通过率及 Wald 95% CI 误差棒</p>
+              </div>
+              <span id="perfSampleBadge" class="badge badge-muted"></span>
+            </div>
+            <div id="chartSuccessCi" class="chart-host"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="perf_eff_title">效率与行为指标</h2>
+                <p class="card-subtitle" data-i18n="perf_eff_sub">平均步数、测试 Token 消耗与无效/重复动作率对比</p>
+              </div>
+              <div class="segmented" id="efficiencyMetricSwitch">
+                <button class="seg-btn active" data-metric="steps" data-i18n="eff_steps">步数</button>
+                <button class="seg-btn" data-metric="tokens" data-i18n="eff_tokens">Token</button>
+                <button class="seg-btn" data-metric="rates" data-i18n="eff_rates">无效 / 重复率</button>
+              </div>
+            </div>
+            <div id="chartEfficiency" class="chart-host"></div>
+          </article>
+        </div>
+
+        <div class="grid-2">
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="perf_matrix_title">6 类任务家族通过矩阵</h2>
+                <p class="card-subtitle" data-i18n="perf_matrix_sub">ALFWorld 六类任务的通过数与记忆覆盖率</p>
+              </div>
+            </div>
+            <div id="taskTypeMatrix" class="matrix-host"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="perf_fail_title">结果归因分布</h2>
+                <p class="card-subtitle" data-i18n="perf_fail_sub">成功与各类失败原因占比（100% 堆叠）</p>
+              </div>
+            </div>
+            <div id="chartFailures" class="chart-host"></div>
+          </article>
+        </div>
+
+        <div class="grid-2">
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="perf_stream_title">训练流学习曲线</h2>
+                <p class="card-subtitle" data-i18n="perf_stream_sub">累计成功率与最近 5 局滑动成功率（含巩固检查点）</p>
+              </div>
+              <select id="streamConfigSelect" class="select-input select-sm"></select>
+            </div>
+            <div id="chartStreamCurve" class="chart-host"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="perf_gsm_title">GSM8K 跨环境学习曲线</h2>
+                <p class="card-subtitle" data-i18n="perf_gsm_sub">本地 0.8B / 2B 模型在不同检查点 (0 → 30 → 60) 表现</p>
+              </div>
+            </div>
+            <div id="gsm8kFilterPills" class="pill-row"></div>
+            <div id="chartGsm8kCurve" class="chart-host"></div>
+          </article>
+        </div>
+
+        <details class="card collapsible-card">
+          <summary class="collapsible-summary">
+            <span><span data-i18n="perf_cross_title">跨实验横向对比</span> <span class="muted" style="font-weight:400; margin-left:6px;" data-i18n="perf_cross_hint">（点击展开或切换实验）</span></span>
+            <span class="badge badge-muted" data-i18n="perf_cross_badge">全部实验</span>
+          </summary>
+          <div class="collapsible-body">
+            <div id="crossExpTableHost" class="table-wrap compact-mt"></div>
+          </div>
+        </details>
+      </section>
+
+      <!-- TAB 2: MEMORY GRAPH EXPLORER -->
+      <section id="tab-graph" class="tab-panel">
+        <div class="graph-toolbar-compact card">
+          <div class="graph-top-bar">
+            <div class="graph-preset-wrap">
+              <span class="control-label" data-i18n="graph_view">视角</span>
+              <div class="segmented" id="graphPresetSwitch">
+                <button class="seg-btn active" data-preset="core" data-i18n="preset_core">核心子图</button>
+                <button class="seg-btn" data-preset="rules" data-i18n="preset_rules">规则与修复链</button>
+                <button class="seg-btn" data-preset="locations" data-i18n="preset_locations">空间位置关系</button>
+                <button class="seg-btn" data-preset="full" data-i18n="preset_full">完整全图</button>
+              </div>
+            </div>
+
+            <div class="trie-inline-box">
+              <div class="input-with-clear">
+                <input id="trieSearchInput" type="text" class="text-input" data-i18n-placeholder="trie_placeholder" placeholder="Trie 前缀搜索：ca, fr, clean..." autocomplete="off" />
+                <button id="trieClearBtn" class="clear-btn" title="Clear (Esc)">✕</button>
+              </div>
+              <div id="triePathDisplay" class="trie-path-inline"></div>
+            </div>
+
+            <div class="graph-right-controls">
+              <select id="memoryConfigSelect" class="select-input select-sm"></select>
+              <button id="toggleGraphFiltersBtn" class="btn btn-sm" data-i18n="filters_open">筛选 ▾</button>
+            </div>
+          </div>
+
+          <div id="graphFiltersDrawer" class="graph-filters-drawer hidden">
+            <div class="filter-block">
+              <div class="control-label" data-i18n="edge_types">边类型</div>
+              <div id="edgeFilterChips" class="chip-row"></div>
+            </div>
+
+            <div class="filter-block">
+              <div class="control-label" data-i18n="node_kinds">节点类型</div>
+              <div id="nodeFilterChips" class="chip-row"></div>
+            </div>
+
+            <div class="filter-block weight-block">
+              <label class="control-label" for="edgeWeightSlider">
+                <span data-i18n="min_weight">最小关系权重</span>: <strong id="edgeWeightVal">1.0</strong>
+              </label>
+              <input id="edgeWeightSlider" type="range" min="1" max="5" step="0.5" value="1" />
+            </div>
+          </div>
+
+          <div id="graphSourceBanner" class="source-banner hidden"></div>
+        </div>
+
+        <div class="graph-workspace">
+          <div class="card graph-canvas-card">
+            <div class="graph-legend-bar">
+              <span>
+                <i class="dot" style="background:#10b981; margin-left:0;"></i><span data-i18n="legend_succ_exp">成功经验</span>
+                <i class="dot" style="background:#f43f5e"></i><span data-i18n="legend_fail_exp">失败经验</span>
+                <i class="dot" style="background:#f59e0b"></i><span data-i18n="legend_rule">规则</span>
+                <i class="dot" style="background:#06b6d4"></i><span data-i18n="legend_concept">概念</span>
+              </span>
+              <span data-i18n="legend_hint">拖拽节点 · 滚轮缩放 · 点击查看详情 · Esc 重置</span>
+            </div>
+            <div id="graphCanvasWrap" class="graph-canvas-wrap">
+              <div id="graphStatsOverlay" class="graph-overlay-tl">--</div>
+              <canvas id="memoryGraphCanvas"></canvas>
+              <div class="graph-overlay-br">
+                <button id="graphZoomInBtn" class="canvas-ctrl-btn" title="Zoom in">+</button>
+                <button id="graphZoomOutBtn" class="canvas-ctrl-btn" title="Zoom out">−</button>
+                <button id="graphFitBtn" class="canvas-ctrl-btn" data-i18n="btn_fit">自适应</button>
+                <button id="graphResetBtn" class="canvas-ctrl-btn" data-i18n="btn_tidy">重排</button>
+                <button id="graphLabelsBtn" class="canvas-ctrl-btn active" data-i18n="btn_labels">标签</button>
+              </div>
+              <div id="graphTooltip" class="graph-tooltip hidden"></div>
+            </div>
+          </div>
+
+          <aside id="graphInspector" class="card inspector-card">
+            <div class="inspector-placeholder" data-i18n="inspector_placeholder">点击图谱节点或使用 Trie 搜索查看详情。</div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- TAB 3: CONSOLIDATION & GATING -->
+      <section id="tab-consolidation" class="tab-panel">
+        <div id="consolidationKpiGrid" class="kpi-grid"></div>
+
+        <div class="grid-2">
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="stage_title">四阶段全生命周期成本拆解</h2>
+                <p class="card-subtitle" data-i18n="stage_sub">训练流 vs 巩固总结 vs 巩固回放门禁 vs 在线测试</p>
+              </div>
+              <div class="segmented" id="stageCostModeSwitch">
+                <button class="seg-btn active" data-mode="tokens" data-i18n="stage_tokens_btn">Token 开销</button>
+                <button class="seg-btn" data-mode="ms" data-i18n="stage_ms_btn">时间耗时</button>
+              </div>
+            </div>
+            <div id="chartStageCostBreakdown" class="chart-host" style="min-height:205px;"></div>
+            <div id="stageCostTableHost" class="table-wrap compact-mt"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="amort_title">离线巩固成本 vs 在线测试摊销收益</h2>
+                <p class="card-subtitle" data-i18n="amort_sub">对比 no_demo 基线的单题节省与回本测试题数</p>
+              </div>
+            </div>
+            <div id="amortizationCardHost"></div>
+          </article>
+        </div>
+
+        <div class="grid-2">
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="cons_dyn_title">巩固动力学与规模演化</h2>
+                <p class="card-subtitle" data-i18n="cons_dyn_sub">各轮巩固前后条目数、合并、门禁通过/拦截与剪枝</p>
+              </div>
+            </div>
+            <div id="chartConsolidationFunnel" class="chart-host"></div>
+            <div id="consolidationTableHost" class="table-wrap compact-mt"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="imp_title">重要性评分与堆剪枝审计</h2>
+                <p class="card-subtitle" id="importanceFormulaText">importance = relevance × (0.2 + outcome_term) × (1 + ln(1 + access_count))</p>
+              </div>
+              <div class="sim-controls">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="simulatePruneToggle" />
+                  <span data-i18n="simulate_prune">模拟剪枝</span>
+                </label>
+                <label class="keep-ratio-label">
+                  <span data-i18n="keep_ratio">保留比例</span> <strong id="keepRatioVal">80%</strong>
+                  <input id="keepRatioSlider" type="range" min="0.5" max="0.95" step="0.05" value="0.8" />
+                </label>
+              </div>
+            </div>
+            <div id="pruneStatusBanner" class="source-banner"></div>
+            <div id="chartImportanceDist" class="chart-host tall"></div>
+          </article>
+        </div>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title" data-i18n="val_title">回放门禁规则验证审计</h2>
+              <p class="card-subtitle" data-i18n="val_sub">每条候选规则均在来源错题上对比有/无规则回放后才决定准入</p>
+            </div>
+            <div class="segmented" id="validationFilterSwitch">
+              <button class="seg-btn active" data-filter="all" data-i18n="filter_all">全部</button>
+              <button class="seg-btn" data-filter="passed" data-i18n="filter_passed">已通过</button>
+              <button class="seg-btn" data-filter="rejected" data-i18n="filter_rejected">被拦截</button>
+            </div>
+          </div>
+          <div id="validationCardsHost" class="validation-grid"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title" data-i18n="strong_title">强模型 vs 弱模型巩固对比</h2>
+              <p class="card-subtitle" data-i18n="strong_sub">相同回放门禁下弱总结器与强总结器对比</p>
+            </div>
+            <span id="strongConsolidatorBadge" class="badge badge-muted">--</span>
+          </div>
+          <div id="strongConsolidatorHost"></div>
+        </article>
+      </section>
+
+      <!-- TAB 4: EPISODE REPLAY -->
+      <section id="tab-replay" class="tab-panel">
+        <div class="card replay-controls-card">
+          <div class="replay-selector-row">
+            <div class="control-grow">
+              <label class="control-label" for="replayTaskSelect" data-i18n="replay_ep">测试 / 训练题</label>
+              <select id="replayTaskSelect" class="select-input select-full"></select>
+            </div>
+            <div>
+              <label class="control-label" for="replayLeftConfig" data-i18n="replay_left">左侧配置</label>
+              <select id="replayLeftConfig" class="select-input"></select>
+            </div>
+            <div>
+              <label class="control-label" for="replayRightConfig" data-i18n="replay_right">右侧配置</label>
+              <select id="replayRightConfig" class="select-input"></select>
+            </div>
+          </div>
+          <div id="replayQuickPills" class="pill-row"></div>
+        </div>
+
+        <div class="card replay-prompt-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title" data-i18n="replay_prompt_title">第 1 步注入的记忆提示词</h2>
+              <p class="card-subtitle" data-i18n="replay_prompt_sub">从模型请求日志中提取的规则、相似历史轨迹与图位置提示</p>
+            </div>
+            <button id="togglePromptBtn" class="btn btn-sm" data-i18n="btn_collapse">收起</button>
+          </div>
+          <div id="replayPromptDiff" class="grid-2"></div>
+        </div>
+
+        <div class="card replay-scrubber-card">
+          <div class="scrubber-bar">
+            <div class="scrubber-buttons">
+              <button id="stepPrevBtn" class="btn btn-sm" data-i18n="btn_prev">◀ 上一步</button>
+              <button id="stepPlayBtn" class="btn btn-primary btn-sm" data-i18n="btn_play">▶ 播放</button>
+              <button id="stepNextBtn" class="btn btn-sm" data-i18n="btn_next">下一步 ▶</button>
+              <button id="stepEndBtn" class="btn btn-sm" data-i18n="btn_end">末尾 ⏭</button>
+            </div>
+            <div class="scrubber-slider-wrap">
+              <span class="step-counter"><span data-i18n="step_word">第</span> <strong id="currentStepLabel">1</strong> / <span id="maxStepLabel">1</span></span>
+              <input id="stepScrubber" type="range" min="1" max="1" value="1" />
+              <span class="muted" style="font-size:11px;">← / →</span>
+              <label class="toggle-chip" title="Synchronize left and right trajectory scrolling">
+                <input type="checkbox" id="syncScrollToggle" checked />
+                <span data-i18n="sync_scroll">同步滚动</span>
+              </label>
+            </div>
+          </div>
+          <div id="replaySummaryCompare" class="grid-2 compact-mt"></div>
+        </div>
+
+        <div id="replayColumns" class="grid-2 replay-columns"></div>
+      </section>
+
+      <!-- TAB 5: EXTENSIONS (LSH & MULTI-AGENT) -->
+      <section id="tab-extensions" class="tab-panel">
+        <div class="ext-header-bar">
+          <div class="segmented" id="extViewSwitch">
+            <button class="seg-btn active" data-ext="lsh" data-i18n="ext_lsh_btn">CosineLSH 近似检索</button>
+            <button class="seg-btn" data-ext="multi_agent" data-i18n="ext_ma_btn">多 Agent 共享与共识</button>
+          </div>
+          <span class="muted" id="extSourceMeta" style="font-size:12px;"></span>
+        </div>
+        <div id="extensionsContainer" class="extensions-stack"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="globalTooltip" class="floating-tooltip hidden"></div>
+
+  <script src="/static/i18n.js"></script>
+  <script src="/static/charts.js"></script>
+  <script src="/static/graph.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
