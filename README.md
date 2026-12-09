@@ -12,7 +12,10 @@ This is why we built a three-layer memory agent: a working stack, an episodic ha
 - **Episodic hash table**: past experiences, indexed by task type.
 - **Memory graph**: links among experiences, rules and concepts.
 
-![The agent loop and the three memory layers](docs/images/architecture.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
+  <img src="docs/images/architecture.svg" alt="The agent loop and the three memory layers">
+</picture>
 
 Retrieval returns experiences, rules and hints for the current task, using cosine kNN, cosine LSH and a trie. Consolidation uses an LLM summarizer to propose rules from experiences, and a validator that tests each rule before it is kept.
 
@@ -26,7 +29,10 @@ All results are on ALFWorld `valid_unseen` (134 tasks, seed 0). The model weight
 
 Memory has two parts, and each can come from a different model. The bank is the set of experiences stored from a model's own play. Rules are lessons distilled from those experiences by a summarizer and kept only if a validator confirms they help.
 
-![Each memory part can be written by a different model](docs/images/memory-sources.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/memory-sources-dark.svg">
+  <img src="docs/images/memory-sources.svg" alt="Each memory part can be written by a different model">
+</picture>
 
 | Model | Memory | Success |
 | --- | --- | --- |

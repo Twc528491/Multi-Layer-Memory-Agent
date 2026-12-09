@@ -1,4 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1048 200" width="1048" height="200" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
-<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker></defs>
-<rect width="1048" height="200" rx="12" fill="#FFFFFF"/>
-<rect x="14" y="14" width="520" height="118" rx="4" fill="#FFFFDE" stroke="#AAAA33"/><text x="274.0" y="31" text-anchor="middle" font-size="13" fill="#444">Memory</text><rect x="30" y="40" width="104" height="64" rx="4" fill="#ECECFF" stroke="#9370DB" stroke-width="1.5"/><text x="82.0" y="77.0" text-anchor="middle" font-size="15" font-weight="400" fill="#333">Working stack</text><rect x="222" y="40" width="104" height="64" rx="4" fill="#ECECFF" stroke="#9370DB" stroke-width="1.5"/><text x="274.0" y="68.0" text-anchor="middle" font-size="15" font-weight="400" fill="#333">Episodic</text><text x="274.0" y="86.0" text-anchor="middle" font-size="15" font-weight="400" fill="#333">hash table</text><rect x="414" y="40" width="104" height="64" rx="4" fill="#ECECFF" stroke="#9370DB" stroke-width="1.5"/><text x="466.0" y="77.0" text-anchor="middle" font-size="15" font-weight="400" fill="#333">Memory graph</text><line x1="134" y1="72.0" x2="222" y2="72.0" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/><text x="178.0" y="64.0" text-anchor="middle" font-size="13" fill="#444">episode ends</text><line x1="326" y1="72.0" x2="414" y2="72.0" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/><text x="370.0" y="64.0" text-anchor="middle" font-size="13" fill="#444">consolidate</text><rect x="594" y="40" width="118" height="64" rx="4" fill="#ECECFF" stroke="#9370DB" stroke-width="1.5"/><text x="653.0" y="68.0" text-anchor="middle" font-size="15" font-weight="400" fill="#333">Retrieval</text><text x="653.0" y="86.0" text-anchor="middle" font-size="15" font-weight="400" fill="#333">kNN, LSH, Trie</text><line x1="534" y1="72.0" x2="594" y2="72.0" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/><rect x="768" y="40" width="110" height="64" rx="4" fill="#ECECFF" stroke="#9370DB" stroke-width="1.5"/><text x="823.0" y="77.0" text-anchor="middle" font-size="15" font-weight="400" fill="#333">Frozen LLM</text><line x1="712" y1="72.0" x2="768" y2="72.0" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/><text x="740.0" y="64.0" text-anchor="middle" font-size="13" fill="#444">context</text><rect x="918" y="40" width="110" height="64" rx="32.0" fill="#ECECFF" stroke="#9370DB" stroke-width="1.5"/><text x="973.0" y="77.0" text-anchor="middle" font-size="15" font-weight="400" fill="#333">ALFWorld</text><line x1="878" y1="72.0" x2="918" y2="72.0" stroke="#333" stroke-width="1.5" marker-end="url(#a)" marker-start="url(#a)"/><path d="M823,104 V158 H82.0 V106" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="806" height="266" viewBox="0 0 806 266" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<rect x="0" y="0" width="260" height="266" rx="10" fill="#F6F8FA"/>
+<text x="14.0" y="21.0" font-size="12" fill="#656D76" text-anchor="start" font-weight="700" letter-spacing="1.2">MEMORY</text>
+<rect x="12.5" y="32.5" width="235" height="53" rx="8" fill="#FFFFFF" stroke="#E1E6EB"/>
+<rect x="19" y="41" width="4" height="36" rx="2" fill="#B6D4FB"/>
+<text x="34.0" y="56.0" font-size="15" fill="#1F2328" text-anchor="start" font-weight="600">Working stack</text>
+<text x="34.0" y="74.0" font-size="13" fill="#656D76" text-anchor="start">current task's trajectory</text>
+<rect x="12.5" y="116.5" width="235" height="53" rx="8" fill="#FFFFFF" stroke="#E1E6EB"/>
+<rect x="19" y="125" width="4" height="36" rx="2" fill="#5B9BEF"/>
+<text x="34.0" y="140.0" font-size="15" fill="#1F2328" text-anchor="start" font-weight="600">Episodic hash table</text>
+<text x="34.0" y="158.0" font-size="13" fill="#656D76" text-anchor="start">past experiences by task type</text>
+<rect x="12.5" y="200.5" width="235" height="53" rx="8" fill="#FFFFFF" stroke="#E1E6EB"/>
+<rect x="19" y="209" width="4" height="36" rx="2" fill="#0969DA"/>
+<text x="34.0" y="224.0" font-size="15" fill="#1F2328" text-anchor="start" font-weight="600">Memory graph</text>
+<text x="34.0" y="242.0" font-size="13" fill="#656D76" text-anchor="start">links experiences, rules, concepts</text>
+<path d="M52.0,86.0 L52.0,109.0" fill="none" stroke="#0969DA" stroke-width="1.6"/>
+<path d="M52.0,116.0 L48.4,108.0 L55.6,108.0 Z" fill="#0969DA"/>
+<text x="62.0" y="105.5" font-size="13" fill="#656D76" text-anchor="start" font-style="italic">episode ends</text>
+<path d="M52.0,170.0 L52.0,193.0" fill="none" stroke="#0969DA" stroke-width="1.6"/>
+<path d="M52.0,200.0 L48.4,192.0 L55.6,192.0 Z" fill="#0969DA"/>
+<text x="62.0" y="189.5" font-size="13" fill="#656D76" text-anchor="start" font-style="italic">consolidate</text>
+<rect x="298.5" y="116.5" width="121" height="53" rx="8" fill="#FFFFFF" stroke="#D0D7DE"/>
+<text x="359.0" y="140.0" font-size="15" fill="#1F2328" text-anchor="middle" font-weight="600">Retrieval</text>
+<text x="359.0" y="158.0" font-size="13" fill="#656D76" text-anchor="middle">kNN, LSH, Trie</text>
+<path d="M260.0,143.0 L291.0,143.0" fill="none" stroke="#8C959F" stroke-width="1.4"/>
+<path d="M298.0,143.0 L290.0,146.6 L290.0,139.4 Z" fill="#8C959F"/>
+<rect x="486" y="116.0" width="119" height="54" rx="8" fill="#1F2328"/>
+<text x="545.5" y="140.0" font-size="15" fill="#FFFFFF" text-anchor="middle" font-weight="600">Frozen LLM</text>
+<text x="545.5" y="158.0" font-size="13" fill="#AAB2BB" text-anchor="middle">fixed weights</text>
+<path d="M420.0,143.0 L479.0,143.0" fill="none" stroke="#8C959F" stroke-width="1.4"/>
+<path d="M486.0,143.0 L478.0,146.6 L478.0,139.4 Z" fill="#8C959F"/>
+<text x="453.0" y="135.0" font-size="13" fill="#656D76" text-anchor="middle" font-style="italic">context</text>
+<rect x="694.5" y="116.5" width="110" height="53" rx="26.5" fill="#ECFDF3" stroke="#86D9A9"/>
+<text x="749.5" y="140.0" font-size="15" fill="#116329" text-anchor="middle" font-weight="600">ALFWorld</text>
+<text x="749.5" y="158.0" font-size="13" fill="#1A7F37" text-anchor="middle">environment</text>
+<path d="M605.0,136.0 L687.0,136.0" fill="none" stroke="#8C959F" stroke-width="1.4"/>
+<path d="M694.0,136.0 L686.0,139.6 L686.0,132.4 Z" fill="#8C959F"/>
+<path d="M694.0,150.0 L612.0,150.0" fill="none" stroke="#8C959F" stroke-width="1.4"/>
+<path d="M605.0,150.0 L613.0,146.4 L613.0,153.6 Z" fill="#8C959F"/>
+<text x="649.5" y="129.0" font-size="13" fill="#656D76" text-anchor="middle" font-style="italic">action</text>
+<text x="649.5" y="168.0" font-size="13" fill="#656D76" text-anchor="middle" font-style="italic">observation</text>
+<path d="M545.5,116.0 L545.5,65.0 Q545.5,59.0 539.5,59.0 L255.0,59.0" fill="none" stroke="#D9622B" stroke-width="1.6"/>
+<path d="M248.0,59.0 L256.0,55.4 L256.0,62.6 Z" fill="#D9622B"/>
+<text x="402.8" y="51.0" font-size="13" fill="#656D76" text-anchor="middle" font-style="italic">trajectory</text>
+</svg>
