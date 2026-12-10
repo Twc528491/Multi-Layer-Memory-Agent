@@ -1,6 +1,6 @@
 # Multi-Layer Memory Agent
 
-A frozen LLM agent that improves through memory consolidation and experience replay.
+A frozen LLM agent that improves on ALFWorld tasks through memory consolidation and experience replay.
 
 LLMs are inherently stateless: every episode starts from scratch, so they keep making the same mistakes. Prompting the model with past trajectories seems like an obvious fix, but on ALFWorld it yielded no improvement. LLMs need structured memory, not simple lists of previous experiences.
 
